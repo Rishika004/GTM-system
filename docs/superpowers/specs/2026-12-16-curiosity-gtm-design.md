@@ -46,7 +46,8 @@ people per account. It is the opposite of the Repair and Servicing run (988 loca
 - A wrong fact in front of a CTO or a fund partner: a funding round that did not happen, a stale job title, a
   person who left. One of these loses the account and Rishika's credibility.
 - Any claim about Curiosity that is not on curiosityai.co (no invented prices, dates, customers or MW).
-- Breaking the existing Repair and Servicing mode: the 234 existing tests must still pass.
+- Losing the Human Archive results. The old code is safe on GitHub (`main`, identical to the local code), but the
+  run outputs and the database were never pushed; they are moved out of the repo, not deleted.
 
 ## Approaches considered
 
@@ -66,7 +67,26 @@ send caps, follow-ups and the suppression list, CSV and Sheet output.
 
 ### Shape in code
 
-A new command and a new pipeline entry beside the old one, not a rewrite of it:
+**The old shop mode is removed from this copy** (decided by Rishika; it stays on GitHub `main`, identical to the
+local code, for anyone who needs it). Account mode becomes the agent's only mode, built on the shared core.
+
+Removed: Google Places discovery (`discover.py`, `sources/places.py`), the shop profiles
+(`profiles/repair-and-servicing.yaml`, `diagnostic-labs.yaml`), the shop-only parts of `enrich.py` (worker
+estimates, task mapping, brand-dealer rules), the shop score in `rank.py`, the shop prompts in `draft.py`, the
+WhatsApp voice note and CallFlow call hand-off (`extras/`), the Streamlit UI (`ui/`, built around shop runs; the CLI
+and the sheet carry the demo, and a new screen is phase 2; my call), and the tests and README sections for all of
+these. `samples/` and `notebooks/` go too if they only serve the shop mode.
+
+Kept and reused: the run/resume/stage machinery, store and cache, LLM wrappers, `verify.py`, the people logic in
+`contacts.py` (generalised from "owner of a shop" to roles), `sources/search.py`, `web.py`, `hunter.py`,
+`email_finder.py`, `mca.py` (Indian partners), sending (`send/`), `safety.py`, `review.py`, `followup.py`,
+`sheet.py`, `stats.py`, `settings.py`, `doctor.py`, `cli.py`, and their tests.
+
+Moved out of the repo, not deleted: `output/` and `bdagent.db` from the Human Archive runs go to
+`CALLFLOW/human-archive-results/`, because they were never on GitHub. `.env`, `credentials.json` and `token.json`
+stay where they are.
+
+The account-mode code:
 
 - `bdagent accounts --lane <lane> --target 15 [--seed file.csv] [--resume id] [--offline]`.
 - `bdagent/accounts/` package: `discover.py` (signal search and seeds), `read.py` (extract facts from company
@@ -75,7 +95,7 @@ A new command and a new pipeline entry beside the old one, not a rewrite of it:
 - Storage reuses the existing tables. An account is a `Business` row with `city` set to the lane's region
   ("United States" or "India"), no `place_id`, `website` set to its domain, and a new `lane` value stored in the
   run's `industry` field as `curiosity-<lane>`. Signals are `Evidence` rows with `field="signal:<kind>"`.
-  The builder may add columns if this proves awkward; the tables must still serve the old mode.
+  The builder may change the tables freely; the old mode no longer needs them.
 - One profile file per lane: `profiles/curiosity-buyers.yaml`, `curiosity-investors.yaml`,
   `curiosity-partners.yaml`. Written by hand (not generated) and reviewed by Rishika. Each holds the search
   phrases, the signal kinds and their queries, the decision titles per role, the lane's score weights, the
@@ -204,7 +224,7 @@ works, how facts are checked, the demo numbers and examples, and phase 2:
   first, then investors, then partners. If time runs short, cut in this order: partner briefs, then LinkedIn drafts,
   then the partners lane run (described in the plan instead). Rishika's hand check of every demo row is never cut.
 - Keys stay in the git-ignored `.env`. Nothing pushed to GitHub. Work on a new local branch.
-- The old mode and its 234 tests keep passing. New code gets its own tests.
+- The tests for the kept core keep passing; tests for removed code are removed with it. New code gets its own tests.
 - No real person is messaged. Personal data in the outputs is limited to work names, titles and work contact details
   found on public pages.
 
