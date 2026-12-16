@@ -160,6 +160,43 @@ def test_cap_raises_quota_error(store, fake_client):
 - [ ] **Step 4:** Run the two test files. Expected: PASS.
 - [ ] **Step 5:** Commit: `git commit -m "Search by country, news search, and date freshness"`.
 
+### Task 3b: Exa and TheirStack sources
+
+**Files:**
+- Create: `bdagent/sources/exa.py`, `bdagent/sources/theirstack.py`
+- Modify: `bdagent/settings.py` (`exa_api_key`, `theirstack_api_key`, both optional), `bdagent/doctor.py` (one row each: optional, with the sign-up link), `config.yaml` (`exa_max_calls: 100`, `theirstack_max_credits: 150`)
+- Test: `tests/test_exa.py`, `tests/test_theirstack.py`
+
+**Interfaces:**
+- Produces:
+  - `exa_search(query: str, api_key: str | None, client, store, *, category: str | None = None, start_published: str | None = None, num: int = 10, offline=False, run_id=None, max_calls=None) -> list[dict]`: POST `https://api.exa.ai/search` with header `x-api-key`; returns `{title, link, snippet, date}` like Serper (date = `publishedDate`, ISO, "" if none); cached under `f"exa:{category}:{start_published}:{query}"`; counter `exa_calls`; `QuotaError` on 401/402/429 or at the cap; `[]` when no key.
+  - `job_signals(domain: str, titles: list[str], api_key: str | None, client, store, *, since_days: int = 365, offline=False, run_id=None, max_credits=None) -> list[Evidence]`: POST `https://api.theirstack.com/v1/jobs/search` (Bearer key) filtered by `company_domain_or: [domain]`, `job_title_or: titles`, `posted_at_max_age_days: since_days`, `limit: 10`; each job becomes `Evidence(field="signal:gpu_hiring", value=<job title>, source_url=<job url>, quote=<first 30 words of the description that contain a title word>, date=<date_posted>)` with the description cached as that URL's page; counter `theirstack_credits` += jobs returned; `[]` when no key.
+- Consumed by: Task 4 (`exa_search` for discovery queries and dated news, beside `cached_serper`) and Task 5 (`job_signals` for buyers, titles from `lane.signal_queries["gpu_hiring"]`).
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_exa_result_has_link_and_iso_date(store, fake_client_exa):
+    hits = exa_search("GPU cloud raised", "k", fake_client_exa, store, category="news")
+    assert hits[0]["link"].startswith("https://") and hits[0]["date"] == "2026-11-02"
+
+def test_exa_without_key_returns_nothing(store, fake_client):
+    assert exa_search("q", None, fake_client, store) == [] and fake_client.calls == 0
+
+def test_job_posting_becomes_a_quote_checkable_signal(store, fake_client_theirstack):
+    ev = job_signals("together.ai", ["GPU Infrastructure Engineer"], "k", fake_client_theirstack, store)
+    assert ev[0].field == "signal:gpu_hiring" and ev[0].date == "2026-11-20"
+    assert ev[0].quote in store.page(ev[0].source_url)
+
+def test_theirstack_cap_raises_quota_error(store, fake_client_theirstack):
+    run = store.create_run("curiosity-buyers", "United States"); store.set_counter(run.id, "theirstack_credits", 150)
+    with pytest.raises(QuotaError):
+        job_signals("x.ai", ["HPC"], "k", fake_client_theirstack, store, run_id=run.id, max_credits=150)
+```
+
+- [ ] **Step 2–4:** Run (FAIL), implement, run (PASS).
+- [ ] **Step 5:** Commit: `git commit -m "Add Exa and TheirStack as optional signal sources"`.
+
 ### Task 4: Discover accounts (seeds, signal search, Hugging Face)
 
 **Files:**
@@ -168,7 +205,7 @@ def test_cap_raises_quota_error(store, fake_client):
 - Test: `tests/test_accounts_discover.py`
 
 **Interfaces:**
-- Consumes: `Lane`, `cached_serper`, `parse_date`, `domain_of`, `normalise_name`.
+- Consumes: `Lane`, `cached_serper`, `exa_search`, `parse_date`, `domain_of`, `normalise_name`.
 - Produces:
   - `load_seeds(path: str) -> tuple[list[tuple[str, str]], list[str]]`: (clean (name, domain) pairs, one message per bad row).
   - `discover_accounts(run: Run, lane: Lane, store, settings, client, *, seeds: list[tuple[str, str]], llm, today: date, offline: bool = False, max_calls: int | None = None) -> int`: creates one `Business` per new domain (`city=lane.region`, `website=https://<domain>`, `status="candidate"`) and stores each search hit as unverified `Evidence(field="signal:<kind>", value=<headline>, source_url=<article>, quote=<snippet>, date=<iso or None>)`; returns accounts created.

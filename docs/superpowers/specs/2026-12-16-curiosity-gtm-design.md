@@ -122,6 +122,21 @@ Two inputs, merged and de-duplicated by domain:
 
 A candidate is kept only if it has its own website and at least one signal or a seed entry.
 
+**Tools from the Workflows.io "new school" list** (added at Rishika's request; free plans checked 16 Dec 2026):
+
+- **Exa** (Find; free monthly credits): semantic search for companies and news with publish dates. Used beside
+  Serper for discovery ("GPU cloud providers that raised money in 2026", "funds financing data centres") and as the
+  main source of dated news signals. Its results go through the same quote check: the article text is fetched and
+  cached, and the quote must be on it.
+- **TheirStack** (Prioritize; free plan about 200 API credits a month): job postings by title and company domain.
+  Used for the hiring signal (GPU infrastructure, HPC, capacity, data-centre roles). Each posting gives a date, a
+  URL and the description, which is cached and quote-checked like any page.
+- Hunter stays for emails (already built). Findymail (10 trial credits) and Apollo (people search needs a paid plan)
+  are left for phase 2. HubSpot is phase 2 too: new private apps can no longer be created since Oct 2026, so the
+  API route needs checking first.
+- Each tool is optional: without its key the run uses Serper alone, and `bdagent doctor` says what is missing.
+  Calls per run are capped per tool, like Serper.
+
 ### Read and check
 
 - Read the account's own site (up to 4 pages: home, about, news/press, careers) and every signal article found.
