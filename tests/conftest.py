@@ -65,7 +65,8 @@ class FakeHTTP:
     def post(self, url, json=None, headers=None, timeout=None):
         self.calls += 1
         self.last_url, self.last_json = url, json
-        return self._httpx.Response(200, json=self.payload, request=self._httpx.Request("POST", url))
+        body = self.payload(url, json) if callable(self.payload) else self.payload
+        return self._httpx.Response(200, json=body, request=self._httpx.Request("POST", url))
 
 
 @pytest.fixture

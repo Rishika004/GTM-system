@@ -63,6 +63,8 @@ class Contact(BaseModel):
     phone: str | None = None
     confidence: Confidence = "single_source"
     sources: list[str] = Field(default_factory=list)
+    role_key: str | None = None  # account mode: which lane role this person fills (e.g. "economic")
+    title_current: bool = True  # False when the only source for the title is an old page
 
 
 class Message(BaseModel):
