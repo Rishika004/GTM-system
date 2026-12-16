@@ -144,10 +144,14 @@ def _same_org(company: str, org: str) -> bool:
 
 
 def linkedin_people(company: str, city: str, serper_key: str | None, client, store, *, website: str | None = None,
-                    offline: bool = False, run_id: str | None = None) -> list[Evidence]:
-    q = f'site:linkedin.com/in "{company}" (founder OR owner OR director OR operations)'
+                    offline: bool = False, run_id: str | None = None, gl: str = "in",
+                    titles: list[str] | None = None, max_calls: int | None = None) -> list[Evidence]:
+    """LinkedIn profiles Google shows for people at `company`. With no `city`, only results whose org is this
+    exact company are kept (a city cannot tell "Lambda Labs" from "Lambda Legal")."""
+    wanted = " OR ".join(titles) if titles else "founder OR owner OR director OR operations"
+    q = f'site:linkedin.com/in "{company}" ({wanted})'
     out = []
-    for h in cached_serper(q, serper_key, client, store, offline=offline, run_id=run_id):
+    for h in cached_serper(q, serper_key, client, store, offline=offline, run_id=run_id, gl=gl, max_calls=max_calls):
         title, link = h["title"], h["link"]
         if "linkedin.com/in/" not in link:
             continue
@@ -166,7 +170,10 @@ def linkedin_people(company: str, city: str, serper_key: str | None, client, sto
         # A title Google cut off ("... at Respawn ...") hides the rest of the company name, so it is not exact.
         cut = org.rstrip().endswith(("...", "…"))
         exact = not cut and fuzz.ratio(normalise_text(company), normalise_text(org)) >= 85
-        if not any(w in text for w in _city_words(city)) and not (len(stem) > 3 and stem in text and exact):
+        if not city.strip():
+            if not exact:
+                continue
+        elif not any(w in text for w in _city_words(city)) and not (len(stem) > 3 and stem in text and exact):
             continue
         store.cache_page(link, title)  # the verifier checks the quote against this
         out.append(Evidence(field="person", value=f"{parts[0]} | {role}", source_url=link, quote=title))
