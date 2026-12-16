@@ -114,28 +114,28 @@ Two inputs, merged and de-duplicated by domain:
 - **Signal search** through Serper web and news search, per the lane profile. Examples:
   - Buyers: "raises Series" + "GPU" / "inference"; "signs compute deal" / "GPU capacity agreement"; job ads for
     "GPU infrastructure engineer", "HPC", "capacity planning" on Greenhouse/Ashby/Lever; model launches.
-    Hugging Face's public API (organisations with recently updated or large models; no key needed) adds AI labs
-    and inference companies.
   - Investors: "GPU-backed financing", "data center fund closes", "AI infrastructure fund", "private credit GPU".
   - Partners: "data center India MW", "AI-ready data centre Chennai/Mumbai/Noida/Hyderabad", "open access
     renewable power data centre".
 
 A candidate is kept only if it has its own website and at least one signal or a seed entry.
 
-**Tools from the Workflows.io "new school" list** (added at Rishika's request; free plans checked 16 Dec 2026):
+**Tools: only what this setup needs** (decided with Rishika, 16 Dec 2026):
 
-- **Exa** (Find; free monthly credits): semantic search for companies and news with publish dates. Used beside
-  Serper for discovery ("GPU cloud providers that raised money in 2026", "funds financing data centres") and as the
-  main source of dated news signals. Its results go through the same quote check: the article text is fetched and
-  cached, and the quote must be on it.
-- **TheirStack** (Prioritize; free plan about 200 API credits a month): job postings by title and company domain.
-  Used for the hiring signal (GPU infrastructure, HPC, capacity, data-centre roles). Each posting gives a date, a
-  URL and the description, which is cached and quote-checked like any page.
-- Hunter stays for emails (already built). Findymail (10 trial credits) and Apollo (people search needs a paid plan)
-  are left for phase 2. HubSpot is phase 2 too: new private apps can no longer be created since Oct 2026, so the
-  API route needs checking first.
-- Each tool is optional: without its key the run uses Serper alone, and `bdagent doctor` says what is missing.
-  Calls per run are capped per tool, like Serper.
+| Need | Tool | Why it is needed |
+| --- | --- | --- |
+| Find accounts and dated news signals | Serper (web + news search) | already built; news results carry dates, which the freshness rule needs |
+| Hiring signal (GPU infra, HPC, data-centre roles) | TheirStack (free plan, about 200 job results a month) | job postings by company and title, each with a date, link and description to quote-check; Google search finds job ads poorly and undated |
+| Read pages, extract quoted facts, write briefs and drafts | Gemini (via `llm.py`) | already built |
+| Work emails | Hunter | already built; email only if Hunter finds it and it is seen on a page |
+| Output | Google Sheets | already built |
+
+Not added, because something above already covers it: Exa (Serper news gives dated news), Hugging Face discovery
+(the reviewed seed lists cover AI labs and inference companies), Apollo and Findymail (Hunter plus the site check
+cover emails for 45 accounts), HubSpot (the Sheet is enough for the demo; a CRM is phase 2).
+
+TheirStack is optional: without its key the hiring signal comes from Serper job-board searches, and
+`bdagent doctor` says so. Its credits per run are capped like Serper's.
 
 ### Read and check
 
