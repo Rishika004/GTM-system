@@ -30,6 +30,7 @@ components:
   contact: {kind: contact}
   reach: {kind: reach}
 weights: {deal_history: 0.35, fund: 0.25, exposure: 0.15, contact: 0.15, reach: 0.10}
+names_hint: "the funds, lenders, banks and investors that provide the money (equity, debt or GPU-backed loans), not the company that receives it."
 angle:
   partner: "project capital raised against contracted 3-5 year offtake, with phases built only once offtake is signed"
   principal: "an offtake-backed build plan: 5 MW in Q1 2027, 20 MW+ in 2027, 275 MW by 2032"

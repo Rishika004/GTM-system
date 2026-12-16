@@ -28,6 +28,7 @@ components:
   contact: {kind: contact}
   reach: {kind: reach}
 weights: {capacity: 0.35, readiness: 0.25, location: 0.15, contact: 0.15, reach: 0.10}
+names_hint: "data-centre operators and developers, and power or renewable-energy companies. Leave out their customers, investors and equipment makers."
 angle:
   founder: "U.S. demand for dedicated Blackwell capacity, contracted for 3-5 years before each phase is built"
   bizdev: "a capacity partnership with one contract and one SLA to U.S. customers"

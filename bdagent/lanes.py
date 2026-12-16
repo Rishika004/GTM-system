@@ -31,6 +31,7 @@ class Lane(BaseModel):
     components: dict[str, Component]
     weights: dict[str, float]
     angle: dict[str, str]  # role key -> what that person hears
+    names_hint: str = "the companies the stories are about."  # which companies in a news story are accounts
 
     @model_validator(mode="after")
     def _consistent(self) -> "Lane":

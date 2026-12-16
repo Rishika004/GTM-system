@@ -25,9 +25,9 @@ class NamedCompanies(BaseModel):
     companies: list[str]
 
 
-NAMES_SYSTEM = ("You read news headlines and snippets and list the companies they are about. Return only "
-                "company names exactly as written in the text. Leave out investors, banks, chip makers and "
-                "news outlets unless the story is about them.")
+NAMES_SYSTEM = ("You read news headlines and snippets and list the companies the prompt asks for. Return only "
+                "company names exactly as written in the text. Leave out news outlets and anyone the prompt "
+                "says to leave out.")
 
 
 def registrable(url_or_domain: str | None) -> str | None:
@@ -159,7 +159,8 @@ def discover_accounts(run, lane: Lane, store, settings, client, *, seeds: list[t
             if not hits:
                 continue
             listing = "\n".join(f"- {h['title']}: {h.get('snippet', '')}" for h in hits)
-            names = llm.json(NAMES_SYSTEM, f"Lane: {lane.name} ({', '.join(lane.lane_words[:6])}).\n{listing}",
+            names = llm.json(NAMES_SYSTEM, f"Lane: {lane.name} ({', '.join(lane.lane_words[:6])}).\n"
+                                           f"Which companies to name: {lane.names_hint}\n{listing}",
                              NamedCompanies).companies
             for name in dict.fromkeys(n.strip() for n in names if n and n.strip()):
                 about = [h for h in hits if _mentions(name, h)]

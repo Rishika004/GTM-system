@@ -83,3 +83,18 @@ def test_domain_found_in_an_earlier_run_is_not_added_again(store, fake_llm, fake
     other_lane = store.create_run("curiosity-investors", "United States")
     assert discover_accounts(other_lane, load_lane("investors"), store, s, fake_client,
                              seeds=[("CoreWeave", "coreweave.com")], llm=_llm(fake_llm), today=TODAY) == 1
+
+
+def test_each_lane_tells_the_llm_which_companies_to_name(store, fake_llm, fake_client):
+    from bdagent.accounts.discover import NAMES_SYSTEM
+
+    assert "investor" not in NAMES_SYSTEM.lower()  # the lane decides, not one rule for all
+    fake_client.payload = lambda url, body: {"news": [{"title": "Fund X lends $1B to GPU Co", "link": "https://n.com/a",
+                                                        "snippet": "Fund X provided a $1B GPU-backed loan to GPU Co."}]} \
+        if url.endswith("/news") else {"organic": []}
+    llm = fake_llm({"NamedCompanies": {"companies": []}})
+    run = store.create_run("curiosity-investors", "United States")
+    discover_accounts(run, load_lane("investors"), store, Settings(_env_file=None, serper_api_key="k"), fake_client,
+                      seeds=[], llm=llm, today=TODAY)
+    prompt = llm.calls[0][1]
+    assert "lender" in prompt.lower() and "not the company that receives" in prompt.lower()
