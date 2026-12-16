@@ -52,7 +52,7 @@ def mca_directors(legal_name: str, store, client, serper_key: str | None, *, off
     fetch_page(search_url, store, client, offline=offline, run_id=run_id)
     candidates = [u for u in cached_links(search_url, store) if "/company/" in u][:1]
     if not candidates:
-        hits = cached_serper(f'site:zaubacorp.com "{legal_name}"', serper_key, client, store,
+        hits = cached_serper(f'site:zaubacorp.com "{legal_name}"', serper_key, client, store, gl="in",
                              offline=offline, run_id=run_id)
         candidates = [h["link"] for h in hits if "zaubacorp.com/company/" in h["link"]][:1]
     for url in candidates:

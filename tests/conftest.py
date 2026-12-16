@@ -48,3 +48,26 @@ def store(tmp_path):
     from bdagent.db import Store
 
     return Store(str(tmp_path / "t.db"))
+
+
+class FakeHTTP:
+    """Stands in for httpx.Client.post: records each call and answers with canned Serper-style JSON."""
+
+    def __init__(self, payload: dict | None = None):
+        import httpx
+
+        self._httpx = httpx
+        self.payload = payload if payload is not None else {"organic": [], "news": []}
+        self.calls = 0
+        self.last_url = None
+        self.last_json = None
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.calls += 1
+        self.last_url, self.last_json = url, json
+        return self._httpx.Response(200, json=self.payload, request=self._httpx.Request("POST", url))
+
+
+@pytest.fixture
+def fake_client():
+    return FakeHTTP()
