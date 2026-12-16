@@ -13,7 +13,8 @@ from bdagent.db import Store
 USER_AGENT = "Mozilla/5.0 (compatible; bdagent/0.1; business research)"
 _SKIP = {"script", "style", "noscript", "svg", "template"}
 _BLOCK = {"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "td", "section", "footer", "header", "address"}
-_SUBPAGE = re.compile(r"about|contact|team|location|branch|store|career|leadership|management|founder", re.I)
+_SUBPAGE = re.compile(r"about|contact|team|location|branch|store|career|leadership|management|founder|news|press|blog|jobs",
+                      re.I)
 
 
 class _TextParser(HTMLParser):
