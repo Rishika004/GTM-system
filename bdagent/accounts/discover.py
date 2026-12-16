@@ -111,14 +111,14 @@ def discover_accounts(run, lane: Lane, store, settings, client, *, seeds: list[t
     by_domain: dict[str, Business] = {b.website and registrable(b.website): b for b in store.businesses(run.id)}
     created = 0
 
-    def account(name: str, dom: str) -> Business | None:
+    def account(name: str, dom: str, seed: bool = False) -> Business | None:
         nonlocal created
         if dom in by_domain:
             return by_domain[dom]
         if dom in known:
             return None
         b = Business(id=new_id(), run_id=run.id, name=name, website=f"https://{dom}", city=lane.region,
-                     status="candidate", stage_done=["discover"])
+                     status="candidate", stage_done=["seed", "discover"] if seed else ["discover"])
         store.upsert_business(b)
         by_domain[dom] = b
         known.add(dom)
@@ -126,7 +126,7 @@ def discover_accounts(run, lane: Lane, store, settings, client, *, seeds: list[t
         return b
 
     for name, dom in seeds:
-        account(name, registrable(dom) or dom)
+        account(name, registrable(dom) or dom, seed=True)
 
     for kind, queries in lane.signal_queries.items():
         if kind in NEWS_KINDS_SKIPPED:

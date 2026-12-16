@@ -68,6 +68,7 @@ def test_seed_accounts_are_added_and_not_doubled_by_search(store, fake_llm, fake
                           fake_client, seeds=[("Together AI", "together.ai"), ("CoreWeave", "coreweave.com")],
                           llm=_llm(fake_llm), today=TODAY)
     assert n == 2 and sorted(b.name for b in store.businesses(run.id)) == ["CoreWeave", "Together AI"]
+    assert all("seed" in b.stage_done for b in store.businesses(run.id))
 
 
 def test_domain_found_in_an_earlier_run_is_not_added_again(store, fake_llm, fake_client):
