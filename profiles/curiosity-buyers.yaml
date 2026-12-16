@@ -1,0 +1,45 @@
+# Buyers: U.S. neoclouds, AI labs and inference companies that could sign 3-5 year dedicated capacity.
+name: buyers
+region: United States
+gl: us
+lane_words: [GPU cloud, GPUs, inference, model training, foundation model, AI cloud, compute, H100, B200, Blackwell, LLM]
+fit_tiers:
+  neocloud: 1.0
+  inference company: 0.9
+  ai lab: 0.9
+  ai platform: 0.6
+  other ai company: 0.4
+negative_keywords: [consulting, staffing, marketing agency, reseller of laptops]
+signal_queries:
+  funding:
+    - '"raises" "Series" GPU cloud'
+    - '"raises" AI inference startup funding'
+    - '"raises" foundation model lab funding round'
+  compute_deal:
+    - '"GPU capacity" agreement signs AI'
+    - '"compute deal" AI lab GPUs'
+    - 'neocloud contract "GPUs" signs'
+  gpu_hiring:
+    - GPU Infrastructure Engineer
+    - HPC Engineer
+    - Capacity Planning
+    - Data Center Operations
+  launch:
+    - '"launches" open-weight model inference'
+  fleet:
+    - '"GPU cluster" "B200" OR "GB200" OR "H100" expands capacity'
+roles:
+  economic: [CEO, Co-Founder, Founder, President, COO, Chief Operating Officer]
+  technical: [CTO, Chief Technology Officer, VP Infrastructure, Head of Infrastructure, Head of Compute, VP Engineering]
+  finance: [CFO, Chief Financial Officer, VP Finance, Head of Finance]
+components:
+  demand: {kind: signals, signals: [funding, compute_deal, gpu_hiring, launch, fleet], cap: 2.0}
+  fit: {kind: fit}
+  timing: {kind: timing}
+  contact: {kind: contact}
+  reach: {kind: reach}
+weights: {demand: 0.30, fit: 0.25, timing: 0.20, contact: 0.15, reach: 0.10}
+angle:
+  economic: "dedicated capacity on a 3-5 year term under one contract and one SLA, from Q1 2027"
+  technical: "dedicated B300 clusters, benchmarked and accepted before billing, with one escalation owner"
+  finance: "dedicated capacity on long-term terms, contracted in U.S. dollars with a Delaware company"

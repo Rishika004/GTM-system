@@ -1,0 +1,33 @@
+# Partners: Indian data-centre operators, developers and renewable power providers (AI factory capacity).
+name: partners
+region: India
+gl: in
+lane_words: [data center, data centre, MW, colocation, hyperscale, renewable, power, campus]
+fit_tiers:
+  data center operator: 1.0
+  data center developer: 0.9
+  renewable power provider: 0.7
+  other infrastructure: 0.4
+negative_keywords: [web hosting reseller, domain registration]
+signal_queries:
+  capacity_mw:
+    - 'data center India "MW" capacity AI'
+  power:
+    - 'data centre "open access" renewable power India'
+  site:
+    - 'AI-ready data centre Chennai OR Mumbai OR Noida OR Hyderabad'
+  expansion:
+    - 'data center India expansion announces new campus'
+roles:
+  founder: [Founder, Co-Founder, CEO, Managing Director, Chairman]
+  bizdev: [Head of Business Development, Chief Business Officer, VP Sales, Head of Partnerships, Chief Commercial Officer]
+components:
+  capacity: {kind: signals, signals: [capacity_mw, power], cap: 2.0}
+  readiness: {kind: signals, signals: [site, expansion], cap: 1.0}
+  location: {kind: keywords, keywords: [Chennai, Mumbai, Noida]}
+  contact: {kind: contact}
+  reach: {kind: reach}
+weights: {capacity: 0.35, readiness: 0.25, location: 0.15, contact: 0.15, reach: 0.10}
+angle:
+  founder: "U.S. demand for dedicated Blackwell capacity, contracted for 3-5 years before each phase is built"
+  bizdev: "a capacity partnership with one contract and one SLA to U.S. customers"

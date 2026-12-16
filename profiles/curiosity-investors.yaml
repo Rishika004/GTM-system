@@ -1,0 +1,35 @@
+# Investors: funds and lenders that could provide project capital against contracted offtake.
+name: investors
+region: United States
+gl: us
+lane_words: [infrastructure, digital infrastructure, data center, data centre, private credit, GPU financing, asset-backed, fund]
+fit_tiers:
+  infrastructure fund: 1.0
+  private credit lender: 1.0
+  data center investor: 0.9
+  growth equity: 0.5
+  other investor: 0.3
+negative_keywords: [seed-stage only, consumer apps]
+signal_queries:
+  infra_deal:
+    - '"GPU-backed" financing loan'
+    - 'data center financing "led by" fund'
+    - '"AI infrastructure" debt financing GPUs'
+  fund_raise:
+    - '"closes" "infrastructure fund" digital data center'
+    - '"AI infrastructure fund" launches'
+  india_exposure:
+    - 'fund invests India data center'
+roles:
+  partner: [Managing Partner, Partner, Managing Director, Head of Infrastructure, Head of Digital Infrastructure, Head of Private Credit]
+  principal: [Principal, Vice President, Director]
+components:
+  deal_history: {kind: signals, signals: [infra_deal], cap: 2.0}
+  fund: {kind: signals, signals: [fund_raise], cap: 1.0}
+  exposure: {kind: keywords, keywords: [India, Indian, emerging markets, Asia]}
+  contact: {kind: contact}
+  reach: {kind: reach}
+weights: {deal_history: 0.35, fund: 0.25, exposure: 0.15, contact: 0.15, reach: 0.10}
+angle:
+  partner: "project capital raised against contracted 3-5 year offtake, with phases built only once offtake is signed"
+  principal: "an offtake-backed build plan: 5 MW in Q1 2027, 20 MW+ in 2027, 275 MW by 2032"
