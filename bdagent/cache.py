@@ -5,8 +5,6 @@ import hashlib
 import json
 from pathlib import Path
 
-from .sources.places import text_search
-
 
 class OfflineMiss(Exception):
     """Offline mode needed something that was never cached."""
@@ -46,20 +44,6 @@ class CachedLLM:
         out = self.llm.text(system, prompt)
         self.store.cache_page(key, out)
         return out
-
-
-def cached_search(store, *, offline: bool = False, search=text_search):
-    def run(query: str, api_key: str, client) -> list[dict]:
-        key = "places:" + query
-        hit = store.page(key)
-        if hit is not None:
-            return json.loads(hit)
-        if offline:
-            return []
-        res = search(query, api_key, client)
-        store.cache_page(key, json.dumps(res))
-        return res
-    return run
 
 
 def export_cache(store, path: Path) -> int:

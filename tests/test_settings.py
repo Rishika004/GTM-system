@@ -20,5 +20,4 @@ def test_config_file_overrides(tmp_path):
 
 def test_settings_defaults():
     s = Settings(_env_file=None)
-    assert s.callflow_base_url == "https://api.callflow.ai"
     assert s.db_path == "bdagent.db"

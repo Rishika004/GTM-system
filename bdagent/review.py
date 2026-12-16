@@ -1,7 +1,7 @@
 """Stage 8: a person reads each business's first messages before anything is sent."""
 from __future__ import annotations
 
-from .draft import OPT_OUT
+from .outreach_text import OPT_OUT
 
 
 def set_approval(store, run_id: str, business_id: str, approved: bool, email_body: str | None = None) -> int:

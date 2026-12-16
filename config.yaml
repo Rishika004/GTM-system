@@ -3,7 +3,7 @@ caps:
   email_per_day: 30
   invites_per_day: 15
   messages_per_day: 40
-# Days after the first touch: 0 first touch, 2 CallFlow call, 3 email bump, 6 LinkedIn DM, 10 final email.
+# Days after the first touch: 0 first touch, 3 email bump, 6 LinkedIn DM, 10 final email (2 is unused).
 followup_days: [0, 2, 3, 6, 10]
 # How many candidates to discover before verifying and ranking down to the target.
 candidate_pool: 200

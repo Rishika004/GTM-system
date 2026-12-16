@@ -14,7 +14,6 @@ class Settings(BaseSettings):
     # Tier 0
     anthropic_api_key: str | None = None
     gemini_api_key: str | None = None
-    google_places_api_key: str | None = None
     google_service_account_file: str | None = None
     sheet_share_email: str | None = None
     google_sheet_id: str | None = None
@@ -28,12 +27,6 @@ class Settings(BaseSettings):
     unipile_api_key: str | None = None
     unipile_dsn: str | None = None
     unipile_account_id: str | None = None
-    # Extra A
-    wasender_api_key: str | None = None
-    # Extra B
-    callflow_api_key: str | None = None
-    callflow_base_url: str = "https://api.callflow.ai"
-    callflow_campaign_id: str | None = None
     # Safety + identity
     test_email: str | None = None
     test_linkedin_url: str | None = None

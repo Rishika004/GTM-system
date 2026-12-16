@@ -1,6 +1,6 @@
 """`bdagent followup`: check for replies, stop sequences that should stop, send what is due.
 
-Schedule (config followup_days): day 0 email + LinkedIn invite, day 2 CallFlow call (optional),
+Schedule (config followup_days): day 0 email + LinkedIn invite,
 day 3 email bump, day 6 LinkedIn DM, day 10 last email. Any reply, bounce or opt-out stops a business.
 """
 from __future__ import annotations
@@ -48,47 +48,9 @@ def _check_replies(run, store, senders, now, echo) -> None:
             echo(f"Reply check failed for message {m.id}: {exc}")
 
 
-def _callflow(run, store, settings, client, now, live, echo) -> int:
-    from .extras import callflow as cf
-
-    if run.counters.get("handoff") != "callflow" or not cf.callflow_enabled(settings) or client is None:
-        return 0
-    pushed = 0
-    msgs = store.messages(run.id)
-    for m in (m for m in msgs if m.channel == "callflow_call" and m.external_id):
-        if any(e.type.startswith("callflow_") for e in store.events(m.business_id)):
-            continue
-        try:
-            data = cf.poll_result(m.external_id, settings, client)
-        except Exception as exc:  # noqa: BLE001 - e.g. 403 results not enabled; keep following up
-            echo(f"CallFlow result check failed for lead {m.external_id}: {exc}")
-            continue
-        if data is not None:
-            cf.handle_result(m.business_id, data, store)
-    called = {m.business_id for m in msgs if m.channel == "callflow_call"}
-    for b in store.businesses(run.id):
-        if pushed >= MAX_CALLS_PER_PASS:
-            break
-        if b.id in called or b.priority not in ("High", "Medium") or should_stop(store.events(b.id)):
-            continue
-        sent = [_aware(m.sent_at) for m in msgs if m.business_id == b.id and m.sent_at]
-        if not sent or min(sent) + timedelta(days=2) > now:
-            continue
-        primary = next((c for c in store.contacts(b.id) if c.role == "primary"), None)
-        try:
-            lead = cf.push_lead(b, primary, settings, client, store=store, live=live)
-            if lead:
-                echo(f"CallFlow call queued for {b.name} (lead {lead}) to TEST_PHONE.")
-                pushed += 1
-        except Exception as exc:  # noqa: BLE001
-            echo(f"CallFlow push failed for {b.name}: {exc}")
-    return pushed
-
-
 def _active(store, run) -> bool:
     msgs = store.messages(run.id)
-    return any(not m.sent_at and not m.cancelled and m.approved for m in msgs) or (
-        run.counters.get("handoff") == "callflow")
+    return any(not m.sent_at and not m.cancelled and m.approved for m in msgs)
 
 
 def run_followup(store, settings, config, *, live: bool, simulate_days: int = 0, now: datetime | None = None,
@@ -99,7 +61,7 @@ def run_followup(store, settings, config, *, live: bool, simulate_days: int = 0,
         raise LiveSendRefused("--simulate-days is for demos and cannot be combined with --live.")
     runs = [run] if run else [r for r in store.runs() if _active(store, r)]
     senders = senders if senders is not None else default_senders(settings, client)
-    total: dict[str, int] = {"stopped": 0, "callflow_pushed": 0}
+    total: dict[str, int] = {"stopped": 0}
     for r in runs:
         out = _followup_one(r, store, settings, config, live=live, simulate_days=simulate_days, now=now,
                             senders=senders, client=client, sleep=sleep, echo=echo)
@@ -113,7 +75,6 @@ def _followup_one(run, store, settings, config, *, live, simulate_days, now, sen
     real_now = _aware(now or datetime.now(timezone.utc))
     eff_now = real_now + timedelta(days=simulate_days)
     _check_replies(run, store, senders, real_now, echo)
-    pushed = _callflow(run, store, settings, client, eff_now, live, echo)
     stopped = 0
     for b in store.businesses(run.id):
         reason = should_stop(store.events(b.id))
@@ -128,4 +89,4 @@ def _followup_one(run, store, settings, config, *, live, simulate_days, now, sen
             echo(f"Stopped {b.name}: {reason}.")
     counts = send_due(run, store, settings, config, live=live, now=eff_now, senders=senders, client=client,
                       sleep=sleep, echo=echo)
-    return {**counts, "stopped": stopped, "callflow_pushed": pushed}
+    return {**counts, "stopped": stopped}

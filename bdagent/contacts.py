@@ -12,10 +12,9 @@ import unicodedata
 from rapidfuzz import fuzz
 
 from .db import new_id
-from .discover import domain_of
+from .domains import domain_of
 from .models import Contact, Evidence, Run
 from .parallel import run_parallel
-from .profile import Profile
 from .sources.email_finder import is_generic
 from .sources.mca import mca_directors
 from .sources.search import cached_serper
@@ -174,47 +173,3 @@ def linkedin_people(company: str, city: str, serper_key: str | None, client, sto
     return out
 
 
-def find_contacts(run: Run, profile: Profile, store, settings, client, *, offline: bool = False,
-                  workers: int = 1, only: set[str] | None = None) -> None:
-    todo = [b for b in store.businesses(run.id)
-            if "contacts" not in b.stage_done and b.status != "rejected" and (only is None or b.id in only)]
-    run_parallel(lambda b: _contacts_one(b, run, profile, store, settings, client, offline), todo, workers)
-
-
-def _contacts_one(b, run: Run, profile: Profile, store, settings, client, offline: bool) -> None:
-    ev = store.evidence(b.id)
-    people = [e for e in ev if e.field == "person"]
-    legal = next((e.value for e in ev if e.field == "legal_name" and value_in_quote(e.field, e.value, e.quote)
-                  and quote_supported(e.quote, store.page(e.source_url) or "")), None)
-    if legal:
-        mca = mca_directors(legal, store, client, settings.serper_api_key, offline=offline, run_id=run.id)
-        for e in mca:
-            store.add_evidence(b.id, e)
-        people += mca
-    # A brand's dealer often carries the brand's name; searching LinkedIn for it finds the brand's head office.
-    if (settings.serper_api_key or offline) and not b.brand_dealer:
-        li = linkedin_people(b.name, b.city, settings.serper_api_key, client, store, website=b.website,
-                             offline=offline, run_id=run.id)
-        for e in li:
-            store.add_evidence(b.id, e)
-        people += li
-
-    # Only addresses printed on the business's own pages count: the quote must be on the saved page. Never guessed.
-    site_emails = [e.value.lower() for e in ev if e.field == "email" and value_in_quote(e.field, e.value, e.quote)
-                   and quote_supported(e.quote, store.page(e.source_url) or "")]
-    store.delete_contacts(b.id)
-    for role, (name, title, sources) in zip(("primary", "backup"), pick_contacts(people, profile.decision_titles)):
-        first = norm_name(name).split()[0] if norm_name(name) else ""
-        personal = [m for m in site_emails if not is_generic(m) and first and first in m.split("@")[0]]
-        email, status = None, "none"
-        if personal:
-            email, status = personal[0], "found"
-        elif generic := [m for m in site_emails if is_generic(m)]:
-            email, status = generic[0], "generic"
-        store.upsert_contact(Contact(
-            id=new_id(), business_id=b.id, role=role, name=name, title=title or None,
-            linkedin_url=next((s for s in sources if "linkedin.com/in/" in s), None),
-            email=email, email_status=status, phone=b.phone if role == "primary" else None,
-            confidence="single_source", sources=sources))
-    b.stage_done.append("contacts")
-    store.upsert_business(b)

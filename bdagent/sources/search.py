@@ -6,6 +6,10 @@ import time
 
 import httpx
 
+class QuotaError(Exception):
+    """A search provider refused for credits or quota."""
+
+
 SERPER_URL = "https://google.serper.dev/search"
 RATE_LIMIT_WAITS = (1, 2, 4)  # seconds to wait after a 429 before trying again
 _sleep = time.sleep
@@ -63,8 +67,6 @@ def cached_serper(query: str, api_key: str | None, client, store, *, offline: bo
     try:
         res = serper(query, api_key, client)
     except httpx.HTTPStatusError as exc:
-        from .places import QuotaError
-
         if exc.response.status_code in (401, 402, 403, 429):
             raise QuotaError(f"Serper refused the search ({exc.response.status_code}): check credits/key") from exc
         raise

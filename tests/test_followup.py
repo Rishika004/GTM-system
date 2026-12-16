@@ -98,34 +98,6 @@ def test_after_day10_nothing_left(store, settings_with_tests):
     assert all(m.sent_at for m in store.messages(run.id) if m.channel != "callflow_call")
 
 
-def test_callflow_disabled_is_skipped(store, settings_with_tests):
-    _setup(store)
-    out, _, _ = _go(store, settings_with_tests, 2)
-    assert out["callflow_pushed"] == 0
-
-
-@respx.mock
-def test_callflow_day2_push_for_high_priority(store, settings_with_tests):
-    run = _setup(store)
-    s = settings_with_tests.model_copy(update={"callflow_api_key": "ck", "callflow_campaign_id": "cmp",
-                                               "callflow_base_url": "https://cf.test"})
-    store.set_counter(run.id, "handoff", "callflow")
-    respx.post("https://cf.test/v1/campaigns/cmp/leads").mock(return_value=httpx.Response(202, json={"leadId": "L1"}))
-    respx.get("https://cf.test/v1/leads/L1/result").mock(return_value=httpx.Response(200, json={"data": {
-        "disposition": "goal_achieved", "analysis": {"evaluation": {}, "extraction": {}}}}))
-    with httpx.Client() as c:
-        out = run_followup(store, s, Config(), live=False, simulate_days=1, now=NOW, client=c,
-                           senders={"email": FakeEmail(), "linkedin": FakeLinkedIn()}, sleep=lambda s: None)
-        assert out["callflow_pushed"] == 0  # day 1: too early
-        out = run_followup(store, s, Config(), live=False, simulate_days=2, now=NOW, client=c,
-                           senders={"email": FakeEmail(), "linkedin": FakeLinkedIn()}, sleep=lambda s: None)
-        assert out["callflow_pushed"] == 1
-        out = run_followup(store, s, Config(), live=False, simulate_days=3, now=NOW, client=c,
-                           senders={"email": FakeEmail(), "linkedin": FakeLinkedIn()}, sleep=lambda s: None)
-    assert any(e.type == "callflow_goal" for e in store.events("b"))
-    assert all(m.cancelled for m in store.messages(run.id) if not m.sent_at)  # goal reached → stop
-
-
 @respx.mock
 def test_callflow_needs_handoff_flag_on_run(store, settings_with_tests):
     _setup(store)

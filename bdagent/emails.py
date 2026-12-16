@@ -7,7 +7,7 @@ name matches the contact and the address is printed on one of the pages Hunter n
 from __future__ import annotations
 
 from .contacts import norm_name
-from .discover import domain_of
+from .domains import domain_of
 from .models import Evidence, Run
 from .sources.hunter import HunterLimit, hunter_emails
 from .sources.web import fetch_page
