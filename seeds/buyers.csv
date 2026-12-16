@@ -1,0 +1,28 @@
+name,domain,note
+CoreWeave,coreweave.com,neocloud
+Lambda,lambda.ai,neocloud (formerly lambdalabs.com)
+Crusoe,crusoe.ai,neocloud
+Together AI,together.ai,inference cloud
+Fireworks AI,fireworks.ai,inference
+Baseten,baseten.co,inference
+Modal,modal.com,serverless GPU cloud
+Replicate,replicate.com,inference (check: acquired by Cloudflare?)
+Anyscale,anyscale.com,AI platform
+Voltage Park,voltagepark.com,neocloud
+Vultr,vultr.com,cloud with GPU fleet
+Hyperbolic,hyperbolic.xyz,GPU cloud
+RunPod,runpod.io,GPU cloud
+Vast.ai,vast.ai,GPU marketplace
+TensorWave,tensorwave.com,neocloud (AMD-first: weaker fit)
+Fluidstack,fluidstack.io,neocloud (UK/US)
+Nebius,nebius.com,neocloud (NL HQ; US sites)
+DigitalOcean,digitalocean.com,cloud with GPU droplets
+Hugging Face,huggingface.co,AI platform
+Perplexity,perplexity.ai,AI lab / heavy inference
+Character.AI,character.ai,AI lab
+Luma AI,lumalabs.ai,AI lab (video)
+Runway,runwayml.com,AI lab (video)
+Poolside,poolside.ai,AI lab
+Magic,magic.dev,AI lab
+Cartesia,cartesia.ai,inference (voice)
+Deepgram,deepgram.com,inference (voice)
