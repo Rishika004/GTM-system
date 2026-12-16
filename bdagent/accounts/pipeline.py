@@ -69,13 +69,14 @@ def run_accounts(lane_name: str, target: int, settings, config, *, seeds_path: s
                     echo(f"Seed list: skipped {msg}")
             n = stage("discover", lambda: discover_accounts(run, lane, store, settings, client, seeds=seeds,
                                                             llm=cllm, today=run_today, offline=offline,
-                                                            max_calls=config.serper_max_calls))
+                                                            max_calls=config.serper_max_calls, echo=echo))
             store.set_counter(run.id, "discovered", 1)
             echo(f"Found {n} accounts.")
         else:
             stage("discover", lambda: None)
         stage("read", lambda: read_all(run, lane, store, client, cllm, offline=offline, workers=config.workers,
-                                       settings=settings))
+                                       settings=settings, theirstack_max_credits=config.theirstack_max_credits,
+                                       max_calls=config.serper_max_calls))
         stage("people", lambda: find_people(run, lane, store, settings, client, offline=offline,
                                             workers=config.workers, max_calls=config.serper_max_calls))
         counts = stage("check", lambda: check_accounts(run, lane, store, settings, client, today=run_today,
@@ -85,7 +86,7 @@ def run_accounts(lane_name: str, target: int, settings, config, *, seeds_path: s
         folder = Path(out_dir) / run.id
         write_accounts_csv(run, store, Path(out_dir))
         stage("draft", lambda: draft_all_accounts(run, lane, store, settings, cllm, folder,
-                                                  workers=config.workers))
+                                                  workers=config.workers, target=target))
         write_accounts_csv(run, store, Path(out_dir))
         echo(f"Ranked {len(ranked)} accounts. Results: {folder}")
     finally:

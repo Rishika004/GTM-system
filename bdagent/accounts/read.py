@@ -95,24 +95,33 @@ def read_account(b: Business, lane: Lane, store, client, llm, *, offline: bool =
                         lane_fit_quote=out.lane_fit_quote.strip() if quote_ok else "")
 
 
-def _hiring(b: Business, lane: Lane, store, client, settings, *, offline, run_id) -> list[Evidence]:
+def _hiring(b: Business, lane: Lane, store, client, settings, *, offline, run_id, max_credits=None,
+            max_calls=None) -> list[Evidence]:
     """Buyers lane: GPU/infra job posts, from TheirStack when there is a key, else a Serper job-board search."""
     titles = lane.signal_queries.get("gpu_hiring")
     dom = domain_of(b.website)
     if not titles or not dom or settings is None:
         return []
     ev = job_signals(dom, titles, settings.theirstack_api_key, client, store, offline=offline, run_id=run_id,
-                     max_credits=getattr(settings, "theirstack_max_credits", None))
+                     max_credits=max_credits)
     if ev or settings.theirstack_api_key:
         return ev
     q = f'"{b.name}" ({" OR ".join(chr(34) + t + chr(34) for t in titles)}) (site:greenhouse.io OR site:lever.co OR site:ashbyhq.com)'
-    hits = cached_serper(q, settings.serper_api_key, client, store, offline=offline, run_id=run_id, gl=lane.gl)
-    return [Evidence(field="signal:gpu_hiring", value=h["title"], source_url=h["link"], quote=h.get("snippet", ""))
-            for h in hits[:3] if h.get("link") and b.name.lower().split()[0] in (h["title"] + h.get("snippet", "")).lower()]
+    hits = cached_serper(q, settings.serper_api_key, client, store, offline=offline, run_id=run_id, gl=lane.gl,
+                         max_calls=max_calls)
+    out = []
+    for h in hits[:3]:
+        text = f"{h.get('title', '')}. {h.get('snippet', '')}"
+        if not h.get("link") or not h.get("snippet") or b.name.lower() not in text.lower():
+            continue
+        if store.page(h["link"]) is None:
+            store.cache_page(h["link"], text)  # the search result is the page we checked the quote against
+        out.append(Evidence(field="signal:gpu_hiring", value=h["title"], source_url=h["link"], quote=h["snippet"]))
+    return out
 
 
 def read_all(run, lane: Lane, store, client, llm, *, offline: bool = False, workers: int = 8, only=None,
-             settings=None) -> None:
+             settings=None, theirstack_max_credits: int | None = None, max_calls: int | None = None) -> None:
     todo = [b for b in store.businesses(run.id)
             if "read" not in b.stage_done and b.status == "candidate" and (only is None or b.id in only)]
 
@@ -122,7 +131,8 @@ def read_all(run, lane: Lane, store, client, llm, *, offline: bool = False, work
             b.status, b.reject_reason = "needs_review", "no readable website"
         else:
             out = read_account(b, lane, store, client, llm, offline=offline, run_id=run.id)
-            hiring = _hiring(b, lane, store, client, settings, offline=offline, run_id=run.id)
+            hiring = _hiring(b, lane, store, client, settings, offline=offline, run_id=run.id,
+                             max_credits=theirstack_max_credits, max_calls=max_calls)
             have = {(e.field, e.source_url, e.value) for e in store.evidence(b.id)}
             for f in [*out.facts, *hiring]:
                 if (f.field, f.source_url, f.value) not in have:

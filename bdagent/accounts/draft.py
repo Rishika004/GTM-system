@@ -27,8 +27,11 @@ COMMON = {"i", "hi", "hello", "dear", "hey", "best", "thanks", "thank", "regards
           "we", "you", "your", "it", "this", "that", "saw", "noticed", "quick", "re", "ps", "p", "s", "linkedin",
           "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
           "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov",
-          "dec", "monday", "tuesday", "wednesday", "thursday", "friday", "q1", "q2", "q3", "q4", "ceo", "cto",
+          "dec", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "q1", "q2", "q3", "q4", "ceo", "cto",
           "cfo", "coo", "vp", "head", "founder", "co", "md", "u", "us"}
+WE_WORDS = re.compile(r"\b(we|We|our|Our|us|ours|Ours|we're|We're|we've|We've)\b")
+PRICE = re.compile(r"\$\s?\d[\d,]*(?:\.\d+)?\s*(?:[MBK]\b|million|billion)?[^.\n]{0,12}?\b(?:per|/|an|a)\s*[A-Za-z-]+", re.I)
+STOP_AFTER_NUMBER = {"to", "in", "of", "and", "the", "a", "an", "on", "or", "for", "by", "at", "from", "with"}
 INSIDER = re.compile(r"\b(I work (at|for) Curiosity|we at Curiosity|our (clusters|gpus|capacity|factories|team|sites)"
                      r"|my team at Curiosity|I'm (from|with) Curiosity|I am (from|with) Curiosity)\b", re.I)
 
@@ -63,7 +66,19 @@ def unsupported_claims(text: str, facts: list[Evidence], allowed: list[str]) -> 
     known_numbers = {_norm_num(m.group()) for m in NUMBER.finditer(blob)}
     known_words = {w.lower() for w in re.findall(r"[A-Za-z0-9&]+", blob)}
     bad: list[str] = []
+    units = [" ".join(re.findall(r"[a-z0-9]+", s.lower().replace(",", ""))) for s in sources]
+    for m in PRICE.finditer(text):
+        if " ".join(m.group().lower().split()) not in " ".join(blob.lower().split()):
+            bad.append(m.group().strip())  # a price must be stated in the facts word for word
     for m in NUMBER.finditer(text):
+        nxt = re.match(r"\s*([A-Za-z][A-Za-z0-9-]*)", text[m.end():])
+        word = nxt.group(1).lower().split("-")[0] if nxt else ""
+        num = _norm_num(m.group())
+        if num in known_numbers and word and word not in STOP_AFTER_NUMBER and not any(
+                re.search(rf"(?<![\d.]){re.escape(num)}(?![\d])", u) and re.search(rf"\b{re.escape(word)}", u)
+                for u in units):
+            bad.append(f"{m.group().strip()} {nxt.group(1)}")  # the number is real, but not about this
+            continue
         if _norm_num(m.group()) not in known_numbers:
             bad.append(m.group().strip())
             continue
@@ -80,6 +95,8 @@ def unsupported_claims(text: str, facts: list[Evidence], allowed: list[str]) -> 
         if sentence_start and not re.search(r"[A-Z0-9]", w[1:]):
             continue  # "Great", "Curious": capitalised only because a sentence starts; names like OpenAI still count
         bad.append(w)
+    for m in WE_WORDS.finditer(text):
+        bad.append(f'"{m.group()}" (write as yourself; Curiosity AI in the third person)')
     return list(dict.fromkeys(bad))
 
 
@@ -110,7 +127,7 @@ def draft_account(b: Business, facts: list[Evidence], contacts: list[Contact], l
     msgs: list[Message] = []
     system = SYSTEM.replace("{sender}", settings.sender_name)
     for c in contacts:
-        names = [b.name, c.name, settings.sender_name, *lane.angle.values()]
+        names = [b.name, c.name, c.title or "", settings.sender_name, *lane.angle.values()]
         ok_texts = [*allowed, *names]
         prompt = _prompt(b, c, facts, lane, allowed, settings)
         d = llm.json(system, prompt, Draft)
@@ -134,11 +151,13 @@ def draft_account(b: Business, facts: list[Evidence], contacts: list[Contact], l
     return msgs
 
 
-def draft_all_accounts(run, lane: Lane, store, settings, llm, out_dir: Path, *, workers: int = 8) -> None:
+def draft_all_accounts(run, lane: Lane, store, settings, llm, out_dir: Path, *, workers: int = 8,
+                       target: int | None = None) -> None:
     from ..lanes import load_allowed_facts
 
     allowed = load_allowed_facts()
-    todo = [b for b in store.businesses(run.id) if b.rank is not None and "draft" not in b.stage_done]
+    todo = [b for b in store.businesses(run.id) if b.rank is not None and "draft" not in b.stage_done
+            and (target is None or b.rank <= target)]
 
     def one(b: Business) -> None:
         facts, contacts = store.evidence(b.id), store.contacts(b.id)

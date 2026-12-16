@@ -16,6 +16,8 @@ from ..verify import _same_person, linkedin_ok, normalise_text, person_confidenc
 from .discover import registrable
 
 CURRENT_DAYS = 365
+ONE_WORD_SUFFIXES = ("inc", "labs", "lab", "ai", "corp", "corporation", "ltd", "limited", "llc",
+                     "technologies", "cloud", "capital", "partners", "group", "infrastructure", "pvt")
 
 
 def about_this_company(b: Business, page_text: str) -> bool:
@@ -27,9 +29,11 @@ def about_this_company(b: Business, page_text: str) -> bool:
     name, page = normalise_text(b.name), normalise_text(text)
     if not name or not page:
         return False
-    if f" {name} " in f" {page} ":
-        return True
-    return len(name.split()) > 1 and fuzz.partial_ratio(name, page) >= 90
+    padded = f" {page} "
+    if len(name.split()) > 1:
+        return f" {name} " in padded  # the whole name, word for word: "came together again" is not Together AI
+    # A one-word name ("Lambda") must come with a company word, else "AWS Lambda" would count.
+    return any(f" {name} {s} " in padded for s in ONE_WORD_SUFFIXES)
 
 
 def _when(e: Evidence, today: date) -> date | None:

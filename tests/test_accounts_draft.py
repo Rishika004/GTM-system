@@ -28,7 +28,7 @@ def test_claim_not_in_facts_is_flagged():
     assert {"$2", "OpenAI"} <= set(unsupported_claims(bad, FACTS, ALLOWED))
     assert unsupported_claims("2,304 B300 GPUs come online in Q1 2027.", FACTS, ALLOWED) == []
     assert unsupported_claims("Congrats on the $305M Series B.", FACTS, ALLOWED) == []
-    assert unsupported_claims("Build cost is $9M per MW.", FACTS, ALLOWED) == ["$9M"]
+    assert "$9M" in unsupported_claims("Build cost is $9M per MW.", FACTS, ALLOWED)
 
 
 def test_good_draft_gives_an_email_and_an_invite_per_contact(store, fake_llm):

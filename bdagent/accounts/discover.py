@@ -47,11 +47,19 @@ def load_seeds(path: str) -> tuple[list[tuple[str, str]], list[str]]:
     bad: list[str] = []
     seen: set[str] = set()
     with open(path, encoding="utf-8-sig", newline="") as f:
-        for i, row in enumerate(csv.DictReader(f), start=2):
-            row = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+        reader = csv.DictReader(f)
+        header = {(h or "").strip().lower() for h in (reader.fieldnames or [])}
+        if not {"name", "domain"} <= header:
+            raise ValueError(f"{path}: the first row must name the columns name,domain "
+                             f"(found: {', '.join(reader.fieldnames or []) or 'nothing'})")
+        for i, row in enumerate(reader, start=2):
+            row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if isinstance(k, str)}
             name, dom = row.get("name", ""), registrable(row.get("domain", ""))
             if not name and not row.get("domain"):
                 continue  # blank line
+            if dom and _shared_host(row.get("domain", "")):
+                bad.append(f"row {i}: {name or '(no name)'} has a shared site ({row.get('domain')}), not its own domain")
+                continue
             if not name or not dom or "." not in dom:
                 bad.append(f"row {i}: {name or '(no name)'} has no usable domain")
                 continue
@@ -60,6 +68,16 @@ def load_seeds(path: str) -> tuple[list[tuple[str, str]], list[str]]:
             seen.add(dom)
             pairs.append((name, dom))
     return pairs, bad
+
+
+SHARED_HOST_SUFFIXES = ("github.io", "wordpress.com", "blogspot.com", "medium.com", "notion.site", "wixsite.com",
+                        "linktr.ee", "google.com", "sites.google.com")
+
+
+def _shared_host(raw: str) -> bool:
+    d = domain_of(raw.strip()) or ""
+    stem = (registrable(raw) or "").split(".")[0]
+    return stem in NOT_A_COMPANY_SITE or any(d == s or d.endswith("." + s) for s in SHARED_HOST_SUFFIXES)
 
 
 def _name_words(name: str) -> list[str]:
@@ -91,21 +109,21 @@ def _mentions(name: str, hit: dict) -> bool:
     return bool(words) and f" {' '.join(words)} " in text
 
 
-def _known_domains(run, store) -> set[str]:
-    """Domains already found by any run of the same lane (this one included)."""
-    out: set[str] = set()
+def _known_domains(run, store) -> dict[str, str]:
+    """Domains already found by any run of the same lane (this one included) -> the run that has it."""
+    out: dict[str, str] = {}
     for r in store.runs():
         if r.industry != run.industry:
             continue
         for b in store.businesses(r.id):
             d = registrable(b.website)
             if d:
-                out.add(d)
+                out.setdefault(d, r.id)
     return out
 
 
 def discover_accounts(run, lane: Lane, store, settings, client, *, seeds: list[tuple[str, str]], llm, today: date,
-                      offline: bool = False, max_calls: int | None = None) -> int:
+                      offline: bool = False, max_calls: int | None = None, echo=lambda *a: None) -> int:
     """Create one candidate Business per new domain; attach each news hit as an unchecked signal."""
     known = _known_domains(run, store)
     by_domain: dict[str, Business] = {b.website and registrable(b.website): b for b in store.businesses(run.id)}
@@ -116,12 +134,15 @@ def discover_accounts(run, lane: Lane, store, settings, client, *, seeds: list[t
         if dom in by_domain:
             return by_domain[dom]
         if dom in known:
+            if seed:
+                echo(f"Seed {name} ({dom}) skipped: already found by run {known[dom]} of this lane "
+                     f"(continue that run with bdagent accounts --resume {known[dom]}).")
             return None
         b = Business(id=new_id(), run_id=run.id, name=name, website=f"https://{dom}", city=lane.region,
                      status="candidate", stage_done=["seed", "discover"] if seed else ["discover"])
         store.upsert_business(b)
         by_domain[dom] = b
-        known.add(dom)
+        known[dom] = run.id
         created += 1
         return b
 
