@@ -81,3 +81,11 @@ def test_ordinary_words_starting_a_sentence_are_not_claims():
     assert unsupported_claims("Great timing on the raise. Curious whether capacity matters. Open to a call?",
                               FACTS, ALLOWED) == []
     assert unsupported_claims("Great news. OpenAI uses them.", FACTS, ALLOWED) == ["OpenAI"]
+
+
+def test_prompt_gives_the_angle_as_what_to_offer_not_as_their_goal(store, fake_llm):
+    llm = fake_llm({"Draft": GOOD})
+    draft_account(B, FACTS, [CEO], BUYERS, ALLOWED, S, llm, store=store)
+    prompt = llm.calls[0][1]
+    assert "cares about" not in prompt and "What to offer this person" in prompt
+    assert "Rishika Thakur" in prompt

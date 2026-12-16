@@ -44,6 +44,7 @@ Rules:
 - email_body: plain text, at most {MAX_EMAIL_WORDS} words, no links, start with "Hi <first name>,", mention one
   checked fact about their company, one Curiosity fact that matters for their role, then ask for a short call.
   Sign off with the sender's first name. Do not add an opt-out line (it is added for you).
+- Never tell the recipient what they focus on or care about; say only what Curiosity AI offers.
 - subject: under 8 words, no clickbait.
 - linkedin_note: at most {MAX_NOTE_CHARS} characters, same rules."""
 
@@ -117,7 +118,8 @@ def _problems(d: Draft, facts, allowed) -> list[str]:
 def _prompt(b: Business, c: Contact, facts, lane: Lane, allowed, settings) -> str:
     checked = [f"- {e.field}: {e.value} (\"{e.quote}\")" for e in facts if e.verified and e.field != "person"]
     return (f"Sender: {settings.sender_name}\nRecipient: {c.name}, {c.title or ''} at {b.name} "
-            f"(role: {c.role_key}). What this role cares about: {lane.angle.get(c.role_key or '', '')}\n"
+            f"(role: {c.role_key}). What to offer this person (Curiosity's pitch, not their own goal): "
+            f"{lane.angle.get(c.role_key or '', '')}\n"
             f"Checked facts about {b.name}:\n" + ("\n".join(checked) or "- (none)") +
             "\nFacts about Curiosity AI you may use:\n" + "\n".join(f"- {a}" for a in allowed))
 
