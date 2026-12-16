@@ -43,6 +43,7 @@ def test_one_contact_per_role_economic_buyer_first(store, fake_client):
     cs = store.contacts(b.id)
     assert [c.role_key for c in cs] == ["economic", "technical", "finance"]
     assert [c.name for c in cs] == ["Stephen Balaban", "Ravi Rao", "Ana Cruz"]
+    assert cs[0].linkedin_url == "https://www.linkedin.com/in/sb"
     assert cs[0].role == "primary" and {c.role for c in cs[1:]} == {"backup"}
     assert "people" in store.business(b.id).stage_done
     assert fake_client.last_json["gl"] == "us"

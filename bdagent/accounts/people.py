@@ -41,6 +41,7 @@ def _people_for(b: Business, lane: Lane, store, settings, client, *, offline: bo
             email, status = _email_for(name, ev)
             chosen.append(Contact(id=new_id(), business_id=b.id, role="primary" if i == 0 else "backup",
                                   name=name, title=title, email=email, email_status=status, sources=sources,
+                                  linkedin_url=next((u for u in sources if "linkedin.com/in/" in u), None),
                                   role_key=role_key))
             used.add(name.lower())
             break
