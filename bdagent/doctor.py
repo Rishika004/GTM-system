@@ -17,6 +17,9 @@ def doctor(settings) -> list[Row]:
          "https://console.cloud.google.com/apis/library/sheets.googleapis.com"),
         ("Tier 0", "Serper (account search, news, LinkedIn people)", bool(s.serper_api_key),
          "Set SERPER_API_KEY: https://serper.dev (2,500 free searches)"),
+        ("Tier 0", "TheirStack (GPU hiring signals from job posts)", bool(s.theirstack_api_key),
+         "Optional; without it job boards are searched through Serper. Set THEIRSTACK_API_KEY: "
+         "https://app.theirstack.com/settings/api-key (free plan: about 200 credits a month)"),
         ("Tier 0", "Hunter (personal emails seen on web pages)", bool(s.hunter_api_key),
          "Optional. Set HUNTER_API_KEY: https://hunter.io/api-keys (free: 50 emails a month)"),
         ("Tier 1", "Gmail sending", Path(s.gmail_credentials_file).exists(),

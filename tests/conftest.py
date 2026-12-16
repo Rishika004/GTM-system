@@ -71,3 +71,17 @@ class FakeHTTP:
 @pytest.fixture
 def fake_client():
     return FakeHTTP()
+
+
+THEIRSTACK_JOB = {
+    "job_title": "Senior GPU Infrastructure Engineer",
+    "url": "https://jobs.example.com/together/123",
+    "date_posted": "2026-11-20",
+    "description": "We are hiring a Senior GPU Infrastructure Engineer to run large H100 and B200 clusters "
+                   "for training and inference. You will own capacity planning across data centers.",
+}
+
+
+@pytest.fixture
+def fake_client_theirstack():
+    return FakeHTTP({"data": [THEIRSTACK_JOB], "metadata": {"total_results": 1}})

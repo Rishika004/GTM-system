@@ -17,6 +17,7 @@ class Evidence(BaseModel):
     source_url: str
     quote: str
     verified: bool = False
+    date: str | None = None  # when the source says it happened (ISO or as printed); None if undated
 
 
 class Business(BaseModel):
