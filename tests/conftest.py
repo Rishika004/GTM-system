@@ -68,6 +68,11 @@ class FakeHTTP:
         body = self.payload(url, json) if callable(self.payload) else self.payload
         return self._httpx.Response(200, json=body, request=self._httpx.Request("POST", url))
 
+    def get(self, url, **kw):
+        """Pages are never fetched in tests: answer like LinkedIn does to scripts (999, no page)."""
+        self.gets = getattr(self, "gets", 0) + 1
+        return self._httpx.Response(999, text="", request=self._httpx.Request("GET", url))
+
 
 @pytest.fixture
 def fake_client():

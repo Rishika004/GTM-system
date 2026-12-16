@@ -1,4 +1,4 @@
-"""Command line: bdagent doctor | followup | stats | suppress."""
+"""Command line: bdagent doctor | accounts | sheet | followup | stats | suppress."""
 from __future__ import annotations
 
 import sys
@@ -32,6 +32,53 @@ def doctor() -> None:
         t.add_row(tier, cap, "[green]yes[/]" if ok else "[red]no[/]", "" if ok else fix)
     console.print(t)
     console.print("Tier 0 (LLM + Serper) is all you need for the ranked, checked list.")
+
+
+@app.command()
+def accounts(
+    lane: str = typer.Option(None, help="buyers, investors or partners"),
+    target: int = typer.Option(15, help="How many ranked accounts to return"),
+    seeds: str = typer.Option(None, help="Reviewed seed list, e.g. seeds/buyers.csv (name,domain)"),
+    resume: str = typer.Option(None, help="Run id to continue after a failure"),
+    offline: bool = typer.Option(False, help="Use only cached pages, searches and LLM answers"),
+) -> None:
+    """Find, check and rank accounts for one Curiosity lane, then write briefs and drafts (nothing is sent)."""
+    from .accounts import pipeline as ap
+    from .lanes import LANES
+    from .llm import ConfigError
+    from .pipeline import StageError
+
+    if not resume and lane not in LANES:
+        console.print("[red]--lane must be buyers, investors or partners.[/]")
+        raise typer.Exit(1)
+    try:
+        run = ap.run_accounts(lane, target, _settings(), load_config(), seeds_path=seeds, resume=resume,
+                              offline=offline, echo=console.print)
+    except StageError as exc:
+        console.print(f"[red]{exc}[/]")
+        raise typer.Exit(1)
+    except (ConfigError, KeyError, ValueError) as exc:
+        console.print(f"[red]{exc}[/]")
+        raise typer.Exit(1)
+    console.print(f"Done: run {run.id}. Drafts only; nothing was sent. Publish with: bdagent sheet --runs {run.id}")
+
+
+@app.command()
+def sheet(runs: str = typer.Option(..., help="Comma-separated run ids, one per lane: ID1,ID2,ID3")) -> None:
+    """Publish account runs to one Google Sheet (a tab per lane, plus Evidence, Needs review, Rejected, Drafts)."""
+    from .db import Store
+    from .sheet import publish_accounts_sheet
+
+    settings = _settings()
+    store = Store(settings.db_path)
+    found = []
+    for rid in [r.strip() for r in runs.split(",") if r.strip()]:
+        try:
+            found.append(store.get_run(rid))
+        except (KeyError, ValueError, TypeError):
+            console.print(f"[red]No run with id {rid}.[/]")
+            raise typer.Exit(1)
+    console.print(f"Sheet: {publish_accounts_sheet(found, store, settings)}")
 
 
 @app.command()

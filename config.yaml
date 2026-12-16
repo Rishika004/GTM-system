@@ -14,6 +14,7 @@ workers: 8
 batch_size: 40
 # Minimum fuzzy match (0-100) for a quote to count as found on its page.
 verify_threshold: 90
+serper_max_calls: 300   # Serper searches per account-mode run (free: 2,500 at sign-up)
 theirstack_max_credits: 150   # TheirStack credits per run (free plan: about 200 a month)
 hunter_max_lookups: 15   # Hunter searches per run, top-ranked rows first (free plan: 50 emails a month)
 

@@ -1,15 +1,88 @@
 # GTM System: account mode
 
-An account-based GTM agent: it finds, checks and ranks buyers, investors and partners for an enterprise
-seller, and drafts outreach a person approves. Built first for Curiosity AI (dedicated NVIDIA Blackwell
-capacity delivered from India).
+An account-based GTM agent for an enterprise seller. It finds, checks and ranks buyers, investors and
+partners, finds two or three people per account, and writes a brief plus outreach drafts for a person to
+approve. Built first for Curiosity AI (dedicated NVIDIA Blackwell capacity delivered from India,
+https://www.curiosityai.co/).
 
 The earlier shop mode (Human Archive, Repair and Servicing) was removed from this copy. It lives on
 GitHub at https://github.com/Rishika004/Human-archive-AssignmentBD.
 
 ## Account mode
 
-Setup, commands and outputs are written up when the account pipeline is complete.
+### The three lanes
+
+| Lane | Who | Searched from | Scored on |
+|---|---|---|---|
+| buyers | U.S. neoclouds, AI labs, inference companies | United States | demand signals .30, fit .25, timing .20, contact .15, reach .10 |
+| investors | infrastructure funds, private-credit lenders | United States | deal history .35, fund .25, India exposure .15, contact .15, reach .10 |
+| partners | Indian data-centre operators and power providers | India | capacity .35, readiness .25, location .15, contact .15, reach .10 |
+
+Everything lane-specific (search queries, account types, roles, weights, the angle per role) is in
+`profiles/curiosity-<lane>.yaml`. What a draft may say about Curiosity is in
+`profiles/curiosity-facts.yaml`, copied from their site: nothing else about Curiosity can be claimed.
+
+### Setup
+
+```
+python -m venv .venv
+.venv\Scripts\activate
+pip install -e ".[dev]"
+copy .env.example .env
+```
+
+Put keys in `.env` only (it is git-ignored). Needed: `SERPER_API_KEY` (https://serper.dev) and one of
+`GEMINI_API_KEY` / `ANTHROPIC_API_KEY`. Optional: `THEIRSTACK_API_KEY` (GPU hiring signals from job
+posts; without it job boards are searched through Serper), `HUNTER_API_KEY`, and a Google service account
+for the sheet. Set `SENDER_NAME` to your own name: drafts are written from you, with Curiosity in the
+third person. Check the setup with `bdagent doctor`.
+
+### Demo run
+
+Review the seed lists in `seeds/` first (name,domain per row), then:
+
+```
+bdagent accounts --lane buyers --seeds seeds/buyers.csv --target 15
+bdagent accounts --lane investors --seeds seeds/investors.csv --target 15
+bdagent accounts --lane partners --seeds seeds/partners.csv --target 15
+bdagent sheet --runs <buyers id>,<investors id>,<partners id>
+```
+
+If a run stops (out of credits, network, LLM limit), the error prints the exact command to continue:
+`bdagent accounts --resume <run id>`. Nothing already found is lost. `--offline` reruns from the cache.
+
+### What happens to each account
+
+1. **Find**: the seed list plus recent news for the lane's signals (funding, compute deals, launches,
+   GPU fleets; fund closes and GPU-backed financing; MW capacity, power, sites). An LLM names the
+   companies in the news; each one's site is found by search.
+2. **Read**: the home page, up to three useful pages (about, news, careers) and the articles the signals
+   came from. Every fact needs a page and an exact quote. Buyers also get GPU hiring signals.
+3. **People**: one LinkedIn search per role (for buyers: CEO/founder, CTO/infrastructure, CFO). One
+   person per role, up to three. The economic buyer is the primary contact.
+4. **Check**: each quote must be on its page; an article must name this company in full (Lambda Labs is
+   not AWS Lambda); a signal with no second source counts half and is labelled "(1 source)"; signals
+   older than two years count for nothing; undated ones are labelled "date not found". A person whose
+   only sources are old pages is never the primary contact.
+5. **Rank**: the lane's weights. High priority = top five with a checked contact.
+6. **Brief and drafts**: `output/<run id>/briefs/NN-<account>.md` (who they are, why now, what to offer,
+   people), and per person an email (120 words at most) and a LinkedIn note (280 characters at most).
+   Any number or name in a draft that is not in a checked fact or Curiosity's allowed facts gets one
+   redraft; if it is still there, the draft is dropped and logged.
+
+### Outputs
+
+`output/<run id>/`: `accounts.csv`, `evidence.csv`, `needs_review.csv`, `rejected.csv`, `drafts.csv`, and
+`briefs/`. `bdagent sheet` puts all three lanes in one Google Sheet with "Checked by you" and "Edited by
+hand" columns for the hand check.
+
+### Safety rules
+
+- Drafts only. Nothing is sent by `bdagent accounts`; sending stays behind the separate, safe-mode
+  `followup` command and needs typed confirmation for real recipients.
+- Keys live only in `.env`. Never commit `.env`, `credentials.json` or `token.json`.
+- No claim about Curiosity beyond `profiles/curiosity-facts.yaml`.
+- `bdagent suppress <email or URL>` makes sure an address is never contacted again.
 
 ## Run the tests
 

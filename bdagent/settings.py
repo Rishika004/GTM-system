@@ -51,6 +51,7 @@ class Config(BaseModel):
     workers: int = 8  # businesses handled at the same time
     batch_size: int = 40  # candidates checked per round; stops once the target is met
     verify_threshold: int = 90
+    serper_max_calls: int = 300  # Serper searches per account-mode run (free: 2,500 at sign-up)
     theirstack_max_credits: int = 150  # TheirStack credits per run (free plan: about 200 a month)
     hunter_max_lookups: int = 15  # Hunter searches per run (free plan: 50 emails a month)
     prices: dict[str, float] = Field(default_factory=dict)

@@ -144,3 +144,112 @@ def read_checks(sheet_url: str, settings, *, gc=None) -> list[tuple[int, str, st
             row = row + [""] * (15 - len(row))
             out.append((int(row[0]), row[13].strip(), row[14].strip()))
     return out
+
+
+# ---- account mode -------------------------------------------------------------------------------------------
+
+ACCOUNT_COLUMNS = ["Rank", "Account + website", "Type", "Region", "Why now (signals)", "Score breakdown",
+                   "Person 1 (role)", "Person 2 (role)", "Person 3 (role)", "First email", "Brief file", "Priority",
+                   "Checked by you", "Edited by hand"]
+LANE_TABS = {"buyers": "Buyers", "investors": "Investors", "partners": "Partners"}
+ACCOUNT_EVIDENCE_COLUMNS = ["Lane", "Account", "Field", "Value", "Date", "Source URL", "Quote", "Verified"]
+ACCOUNT_REVIEW_COLUMNS = ["Lane", "Account", "Website", "Reason", "Score"]
+ACCOUNT_REJECTED_COLUMNS = ["Lane", "Account", "Website", "Reason"]
+DRAFT_COLUMNS = ["Lane", "Account", "Person", "Channel", "Subject", "Body", "Approved"]
+
+
+def _lane(run) -> str:
+    return run.industry.removeprefix("curiosity-")
+
+
+def _account_person(c) -> str:
+    if not c:
+        return ""
+    s = f"{c.name}" + (f" — {c.title}" if c.title else "") + f" ({c.role_key or c.role})"
+    if c.confidence == "single_source":
+        s += " (1 source)"
+    if not c.title_current:
+        s += " (check title)"
+    return s + (f" · {c.email}" if c.email else f" · {c.linkedin_url}" if c.linkedin_url else "")
+
+
+def account_rows(run, store) -> list[list[str]]:
+    from .accounts.brief import slug
+
+    rows = []
+    ranked = sorted((b for b in store.businesses(run.id) if b.rank is not None), key=lambda b: b.rank)
+    msgs = store.messages(run.id, channel="email")
+    for b in ranked:
+        cs = sorted(store.contacts(b.id), key=lambda c: c.role != "primary")
+        people = [_account_person(c) for c in cs[:3]] + [""] * (3 - len(cs[:3]))
+        primary = cs[0] if cs else None
+        first = next((m for m in msgs if m.business_id == b.id and primary and m.contact_id == primary.id), None) \
+            or next((m for m in msgs if m.business_id == b.id), None)
+        rows.append([str(b.rank), f"{b.name} — {b.website or ''}", b.sub_type or "", b.city,
+                     "\n".join(b.signals) or "seed account (no checked signal)",
+                     " · ".join(f"{k} {v:g}" for k, v in b.score_breakdown.items()) + f" = {b.score:.3f}",
+                     *people, (f"{first.subject}\n\n{first.body}" if first else ""),
+                     f"briefs/{b.rank:02d}-{slug(b.name)}.md", b.priority or "", "", ""])
+    return rows
+
+
+def _account_tabs(runs, store) -> list[tuple[str, list[str], list[list[str]]]]:
+    tabs = [(LANE_TABS.get(_lane(r), _lane(r).title()), ACCOUNT_COLUMNS, account_rows(r, store)) for r in runs]
+    ev, rev, rej, drafts = [], [], [], []
+    for r in runs:
+        lane = _lane(r)
+        names = {}
+        for b in store.businesses(r.id):
+            names[b.id] = b.name
+            for e in store.evidence(b.id):
+                ev.append([lane, b.name, e.field, e.value, e.date or "", e.source_url, e.quote,
+                           "Yes" if e.verified else "No"])
+            if b.status == "needs_review":
+                rev.append([lane, b.name, b.website or "", b.reject_reason or "", f"{b.score:.3f}"])
+            elif b.status == "rejected":
+                rej.append([lane, b.name, b.website or "", b.reject_reason or ""])
+            people = {c.id: c.name for c in store.contacts(b.id)}
+            for m in (m for m in store.messages(r.id) if m.business_id == b.id):
+                drafts.append([lane, b.name, people.get(m.contact_id, ""), m.channel, m.subject or "", m.body,
+                               "Yes" if m.approved else "No"])
+    return tabs + [("Evidence", ACCOUNT_EVIDENCE_COLUMNS, ev), ("Needs review", ACCOUNT_REVIEW_COLUMNS, rev),
+                   ("Rejected", ACCOUNT_REJECTED_COLUMNS, rej), ("Drafts", DRAFT_COLUMNS, drafts)]
+
+
+def write_accounts_csv(run, store, out_dir: Path) -> Path:
+    folder = Path(out_dir) / run.id
+    folder.mkdir(parents=True, exist_ok=True)
+    names = {0: "accounts"}
+    for i, (name, header, rows) in enumerate(_account_tabs([run], store)):
+        fname = names.get(i, name.lower().replace(" ", "_"))
+        with open(folder / f"{fname}.csv", "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f)
+            w.writerow(header)
+            w.writerows(rows)
+    return folder / "accounts.csv"
+
+
+def publish_accounts_sheet(runs, store, settings, *, gc=None) -> str:
+    """One Google Sheet for the demo: a tab per lane, then Evidence, Needs review, Rejected and Drafts."""
+    gc = gc or _client(settings)
+    sh = gc.open_by_key(settings.google_sheet_id) if settings.google_sheet_id else \
+        gc.create(f"Curiosity AI GTM — accounts — {date.today().isoformat()}")
+    existing = {ws.title: ws for ws in sh.worksheets()}
+    for i, (name, header, rows) in enumerate(_account_tabs(runs, store)):
+        values = [header] + rows
+        if name in existing:
+            ws = existing[name]
+            ws.clear()
+        elif i == 0:
+            ws = sh.sheet1
+            ws.update_title(name)
+        else:
+            ws = sh.add_worksheet(title=name, rows=max(len(values) + 5, 20), cols=len(header))
+        ws.update(range_name="A1", values=values)
+        ws.freeze(rows=1)
+        ws.format("1:1", {"textFormat": {"bold": True}})
+    if settings.sheet_share_email and not settings.google_sheet_id:
+        sh.share(settings.sheet_share_email, perm_type="user", role="writer", notify=False)
+    for r in runs:
+        store.set_counter(r.id, "sheet_url", sh.url)
+    return sh.url
