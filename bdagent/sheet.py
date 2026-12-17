@@ -155,7 +155,7 @@ LANE_TABS = {"buyers": "Buyers", "investors": "Investors", "partners": "Partners
 ACCOUNT_EVIDENCE_COLUMNS = ["Lane", "Account", "Field", "Value", "Date", "Source URL", "Quote", "Verified"]
 ACCOUNT_REVIEW_COLUMNS = ["Lane", "Account", "Website", "Reason", "Score"]
 ACCOUNT_REJECTED_COLUMNS = ["Lane", "Account", "Website", "Reason"]
-DRAFT_COLUMNS = ["Lane", "Account", "Person", "Channel", "Subject", "Body", "Approved"]
+DRAFT_COLUMNS = ["Lane", "Account", "Person", "Channel", "Subject", "Body", "Approved", "Step", "Message id"]
 
 
 def _lane(run) -> str:
@@ -194,7 +194,10 @@ def account_rows(run, store) -> list[list[str]]:
 
 
 def _account_tabs(runs, store) -> list[tuple[str, list[str], list[list[str]]]]:
+    from .funnel import FUNNEL_COLUMNS, funnel_rows
+
     tabs = [(LANE_TABS.get(_lane(r), _lane(r).title()), ACCOUNT_COLUMNS, account_rows(r, store)) for r in runs]
+    tabs.append(("Funnel", FUNNEL_COLUMNS, funnel_rows(runs, store)))
     ev, rev, rej, drafts = [], [], [], []
     for r in runs:
         lane = _lane(r)
@@ -211,7 +214,8 @@ def _account_tabs(runs, store) -> list[tuple[str, list[str], list[list[str]]]]:
             people = {c.id: c.name for c in store.contacts(b.id)}
             for m in (m for m in store.messages(r.id) if m.business_id == b.id):
                 drafts.append([lane, b.name, people.get(m.contact_id, ""), m.channel, m.subject or "", m.body,
-                               "Yes" if m.approved else "No"])
+                               "Yes" if m.approved else "No", f"day {m.step}" if m.kind == "sequence" else "reply",
+                               m.id])
     return tabs + [("Evidence", ACCOUNT_EVIDENCE_COLUMNS, ev), ("Needs review", ACCOUNT_REVIEW_COLUMNS, rev),
                    ("Rejected", ACCOUNT_REJECTED_COLUMNS, rej), ("Drafts", DRAFT_COLUMNS, drafts)]
 
@@ -227,6 +231,37 @@ def write_accounts_csv(run, store, out_dir: Path) -> Path:
             w.writerow(header)
             w.writerows(rows)
     return folder / "accounts.csv"
+
+
+XLSX_WIDTHS = {"Account + website": 34, "Why now (signals)": 60, "Score breakdown": 40, "First email": 70,
+               "Person 1 (role)": 38, "Person 2 (role)": 38, "Person 3 (role)": 38, "Body": 80, "Quote": 70,
+               "Value": 40, "Source URL": 40, "Reason": 50}
+
+
+def write_accounts_xlsx(runs, store, path: Path) -> Path:
+    """One Excel file for every lane, the same tabs as the Google Sheet (for when there is no service account)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name, header, rows in _account_tabs(runs, store):
+        ws = wb.create_sheet(name)
+        ws.append(header)
+        for r in rows:
+            ws.append(r)
+        for i, h in enumerate(header, start=1):
+            c = ws.cell(row=1, column=i)
+            c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="1F3A5F")
+            ws.column_dimensions[c.column_letter].width = XLSX_WIDTHS.get(h, 16)
+        for row in ws.iter_rows(min_row=2):
+            for c in row:
+                c.alignment = Alignment(wrap_text=True, vertical="top")
+        ws.freeze_panes = "A2"
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+    return path
 
 
 def publish_accounts_sheet(runs, store, settings, *, gc=None) -> str:

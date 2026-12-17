@@ -94,3 +94,16 @@ def test_booked_replies_and_approve_reply_commands(tmp_path, monkeypatch):
     assert r.exit_code == 0 and "Gimlet Labs" in r.output, r.output
     r = CliRunner().invoke(app, ["booked", "--run", run.id, "--account", "Nobody"])
     assert r.exit_code == 1
+
+
+def test_excel_command_writes_every_lane_and_the_funnel(tmp_path, monkeypatch):
+    from openpyxl import load_workbook
+
+    from bdagent.db import Store
+
+    monkeypatch.chdir(tmp_path)
+    st = Store("bdagent.db")
+    a, b = st.create_run("curiosity-buyers", "US"), st.create_run("curiosity-partners", "India")
+    r = CliRunner().invoke(app, ["excel", "--runs", f"{a.id},{b.id}", "--out", "out/demo.xlsx"])
+    assert r.exit_code == 0, r.output
+    assert load_workbook("out/demo.xlsx").sheetnames[:3] == ["Buyers", "Partners", "Funnel"]

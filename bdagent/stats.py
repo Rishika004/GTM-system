@@ -27,6 +27,10 @@ def compute_stats(run, store, checks: list | None, prices: dict | None = None) -
     out = {"run_minutes": round(seconds / 60, 1), "cost_usd": round(cost, 2), "candidates": len(biz), **by,
            "top50": len(ranked), "right_first_time": None, "fixed": None, "removed": by["rejected"],
            "sent_by_channel": sent, "replies": replies}
+    if run.industry.startswith("curiosity-"):
+        from .funnel import funnel
+
+        out["funnel"] = funnel(run, store)
     if checks is not None:
         yes = lambda v: v.lower().startswith("y")  # noqa: E731
         out["right_first_time"] = sum(yes(ch) and not yes(ed) for _, ch, ed in checks)

@@ -82,6 +82,23 @@ def sheet(runs: str = typer.Option(..., help="Comma-separated run ids, one per l
 
 
 @app.command()
+def excel(
+    runs: str = typer.Option(..., help="Comma-separated run ids, one per lane: ID1,ID2,ID3"),
+    out: str = typer.Option("output/curiosity-gtm.xlsx", help="Where to write the Excel file"),
+) -> None:
+    """Write every lane, the funnel, evidence and drafts to one Excel file (no Google account needed)."""
+    from .db import Store
+    from .sheet import write_accounts_xlsx
+
+    store = Store(_settings().db_path)
+    chosen = [store.get_run(r.strip()) for r in runs.split(",") if r.strip()]
+    if any(r is None for r in chosen):
+        console.print("[red]Unknown run id.[/]")
+        raise typer.Exit(1)
+    console.print(f"Wrote {write_accounts_xlsx(chosen, store, out)}")
+
+
+@app.command()
 def followup(
     simulate_days: int = typer.Option(0, help="Pretend this many days have passed (for demos)"),
     live: bool = typer.Option(False, help="Send to real businesses (needs typed confirmation)"),
