@@ -174,5 +174,5 @@ def test_sheet_has_one_tab_per_lane(store):
     gc = _GC()
     url = publish_accounts_sheet(runs, store, Settings(_env_file=None), gc=gc)
     assert gc.tabs[:3] == ["Buyers", "Investors", "Partners"]
-    assert gc.tabs[3:] == ["Evidence", "Needs review", "Rejected", "Drafts"]
+    assert gc.tabs[3:] == ["Funnel", "Evidence", "Needs review", "Rejected", "Drafts"]
     assert gc.sheet.tabs[0].values[0] == ACCOUNT_COLUMNS and url.endswith("sid")
