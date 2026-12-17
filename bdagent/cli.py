@@ -1,4 +1,4 @@
-"""Command line: bdagent doctor | accounts | approve | sheet | excel | followup | replies | booked | stats | instantly | suppress."""
+"""Command line: bdagent doctor | ui | accounts | approve | sheet | excel | followup | replies | booked | stats | instantly | suppress."""
 from __future__ import annotations
 
 import sys
@@ -251,6 +251,17 @@ def instantly(
         raise typer.Exit(1)
     console.print(f"Uploaded {n} lead(s) to the Instantly campaign" + ("" if live else " (one test lead, your address)")
                   + ". The campaign sends only when you start it in Instantly.")
+
+
+@app.command()
+def ui(port: int = typer.Option(8510, help="Port on this computer")) -> None:
+    """Open the local web app (http://127.0.0.1:PORT). It only listens on this computer and never sends live."""
+    import uvicorn
+
+    from .web.app import create_app
+
+    console.print(f"Open http://127.0.0.1:{port} (Ctrl+C to stop)")
+    uvicorn.run(create_app(_settings()), host="127.0.0.1", port=port, log_level="warning")
 
 
 @app.command()

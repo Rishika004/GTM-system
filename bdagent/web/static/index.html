@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curiosity AI GTM</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Sections">
+    <div class="brand">
+      <span class="brand-name">Curiosity AI</span>
+      <span class="brand-sub">GTM console</span>
+    </div>
+    <div class="rail-group" id="lane-links"></div>
+    <div class="rail-group">
+      <a href="#/replies" data-nav="replies">Replies <span class="count" id="reply-count"></span></a>
+      <a href="#/funnel" data-nav="funnel">Funnel</a>
+      <a href="#/runs" data-nav="runs">Runs</a>
+    </div>
+    <p class="rail-note">Safe mode: every message goes to your own test inbox and LinkedIn. Nothing is sent from this screen to a real person.</p>
+  </nav>
+  <main id="view" tabindex="-1"></main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

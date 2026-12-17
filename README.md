@@ -52,6 +52,24 @@ bdagent excel --runs <buyers id>,<investors id>,<partners id>     # one Excel fi
 If a run stops (out of credits, network, LLM limit), the error prints the exact command to continue:
 `bdagent accounts --resume <run id>`. Nothing already found is lost. `--offline` reruns from the cache.
 
+### The web app
+
+```
+bdagent ui          # then open http://127.0.0.1:8510
+```
+
+- **Lanes** (Buyers, Investors, Partners): the ranked accounts with their "why now" signal and status. Open
+  one to see the score breakdown, every checked signal with its quote and source, and each person's
+  sequence as a day 0 / 3 / 6 / 10 timeline. Edit any unsent step, and approve or un-approve the account's
+  sequence with one button. "Needs review" accounts are listed under the ranked ones.
+- **Replies**: each reply with its kind, what they said, and the drafted answer to edit and approve; mark a
+  meeting booked.
+- **Funnel**: found to meeting booked, per lane, with reply and meeting rates; download everything as Excel.
+- **Runs**: start a lane run, continue a stopped one, or run follow-ups, and watch the log.
+
+It listens on this computer only (127.0.0.1). Follow-ups started from it always run in safe mode; live
+sending stays on the command line behind typed confirmation.
+
 ### What happens to each account
 
 1. **Find**: the seed list plus recent news for the lane's signals (funding, compute deals, launches,
