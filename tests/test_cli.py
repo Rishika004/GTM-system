@@ -50,3 +50,23 @@ def test_sheet_command_needs_runs(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     r = CliRunner().invoke(app, ["sheet", "--runs", "nope"])
     assert r.exit_code == 1 and "nope" in r.output
+
+
+def test_approve_command_approves_ticked_rows_from_the_csv(tmp_path, monkeypatch):
+    import csv
+
+    from bdagent.db import Store
+    from bdagent.models import Business, Message
+    from bdagent.sheet import ACCOUNT_COLUMNS
+
+    monkeypatch.chdir(tmp_path)
+    st = Store("bdagent.db")
+    run = st.create_run("curiosity-buyers", "US")
+    st.upsert_business(Business(id="b1", run_id=run.id, name="A", city="US", rank=1))
+    st.add_message(Message(id="m1", contact_id="c", business_id="b1", channel="email", step=0, body="x"))
+    with open("accounts.csv", "w", newline="", encoding="utf-8-sig") as f:
+        csv.writer(f).writerows([ACCOUNT_COLUMNS, ["1", "A"] + [""] * 10 + ["yes", ""]])
+    r = CliRunner().invoke(app, ["approve", "--run", run.id, "--file", "accounts.csv"])
+    assert r.exit_code == 0, r.output
+    assert "1 account" in r.output and "nothing was sent" in r.output.lower()
+    assert Store("bdagent.db").messages(run.id)[0].approved

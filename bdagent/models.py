@@ -83,6 +83,7 @@ class Message(BaseModel):
     external_id: str | None = None
     thread_id: str | None = None
     live: bool | None = None  # mode it was sent in; a sequence never mixes safe and live
+    kind: Literal["sequence", "reply"] = "sequence"  # "reply": an answer to someone who wrote back
 
 
 class Event(BaseModel):

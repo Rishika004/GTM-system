@@ -1,4 +1,4 @@
-"""Command line: bdagent doctor | accounts | sheet | followup | stats | suppress."""
+"""Command line: bdagent doctor | accounts | approve | sheet | excel | followup | replies | booked | stats | instantly | suppress."""
 from __future__ import annotations
 
 import sys
@@ -108,6 +108,36 @@ def followup(
         out = run_followup(store, settings, load_config(), live=live, simulate_days=simulate_days, client=client,
                            echo=console.print, run=run)
     console.print(out)
+
+
+@app.command()
+def approve(
+    run_id: str = typer.Option(..., "--run", help="Run id of one lane"),
+    file: str = typer.Option(None, help="accounts.csv or the Excel file, with 'Checked by you' filled in"),
+    tab: str = typer.Option(None, help="Excel tab (default: the run's lane, e.g. Buyers)"),
+    ranks: str = typer.Option(None, help="Or list ranks directly: 1,2,5"),
+) -> None:
+    """Approve the whole sequence of the accounts you checked. Nothing is sent until `bdagent followup`."""
+    from .accounts.sequence import approve_accounts, checked_ranks
+    from .db import Store
+    from .sheet import LANE_TABS, _lane
+
+    settings = _settings()
+    store = Store(settings.db_path)
+    run = store.get_run(run_id)
+    if run is None:
+        console.print(f"[red]No run {run_id}.[/]")
+        raise typer.Exit(1)
+    if ranks:
+        chosen = {int(x) for x in ranks.split(",") if x.strip()}
+    elif file:
+        chosen = checked_ranks(file, tab=tab or LANE_TABS.get(_lane(run)))
+    else:
+        console.print("[red]Give --file (with 'Checked by you' filled in) or --ranks.[/]")
+        raise typer.Exit(1)
+    n = approve_accounts(run, store, chosen)
+    console.print(f"Approved the sequences of {n} account(s) (ranks {sorted(chosen)}). Nothing was sent: "
+                  f"run `bdagent followup --run {run.id}` to send in safe mode.")
 
 
 @app.command()

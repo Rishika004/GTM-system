@@ -19,6 +19,7 @@ from .draft import draft_all_accounts
 from .people import find_people
 from .rank import rank_accounts
 from .read import read_all
+from .sequence import draft_all_sequences
 
 
 def run_accounts(lane_name: str, target: int, settings, config, *, seeds_path: str | None = None,
@@ -87,6 +88,7 @@ def run_accounts(lane_name: str, target: int, settings, config, *, seeds_path: s
         write_accounts_csv(run, store, Path(out_dir))
         stage("draft", lambda: draft_all_accounts(run, lane, store, settings, cllm, folder,
                                                   workers=config.workers, target=target))
+        stage("sequence", lambda: draft_all_sequences(run, lane, store, settings, cllm, workers=config.workers))
         write_accounts_csv(run, store, Path(out_dir))
         echo(f"Ranked {len(ranked)} accounts. Results: {folder}")
     finally:

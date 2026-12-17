@@ -48,6 +48,9 @@ class _Answers:
                                       "call? Rishika",
                            linkedin_note="Hi Vipul, congrats on the Series B. Curiosity AI has dedicated B300 capacity "
                                          "from Q1 2027."),
+            "FollowUps": {"bump": "Hi Vipul, a quick nudge on dedicated B300 capacity. Rishika",
+                          "linkedin_dm": "Hi Vipul, thanks for connecting. Open to a short call?",
+                          "final": "Hi Vipul, last note from me. Rishika"},
         })
 
 
@@ -73,7 +76,8 @@ def test_runs_all_stages_and_ranks_without_network(store, fake_llm, fake_client,
     assert b.status == "verified" and b.rank == 1 and b.priority == "High"
     assert run.industry == "curiosity-buyers" and run.city == "United States"
     assert (tmp_path / run.id / "briefs" / "01-together-ai.md").exists()
-    assert {m.channel for m in store.messages(run.id)} == {"email", "linkedin_invite"}
+    assert {m.channel for m in store.messages(run.id)} == {"email", "linkedin_invite", "linkedin_dm"}
+    assert sorted({m.step for m in store.messages(run.id)}) == [0, 3, 6, 10]
     rows = account_rows(store.get_run(run.id), store)
     assert len(rows) == 1 and len(rows[0]) == len(ACCOUNT_COLUMNS) and rows[0][0] == "1"
     assert "Vipul Ved Prakash" in rows[0][6]

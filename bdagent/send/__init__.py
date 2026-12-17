@@ -117,7 +117,8 @@ def send_due(run, store, settings, config, *, live: bool, now: datetime | None =
         text = with_test_note(m.body, contact, b, live=live)
         try:
             if m.channel == "email":
-                thread = next((x.thread_id for x in sent if x.channel == "email" and x.thread_id), None)
+                own = [x for x in sent if x.channel == "email" and x.thread_id and x.contact_id == m.contact_id]
+                thread = m.thread_id or next((x.thread_id for x in own), None)
                 m.external_id, m.thread_id = sender.send(to, m.subject or "", text, thread)
             elif m.channel == "linkedin_invite" and sender.is_connected(to):
                 m.thread_id = m.external_id = sender.send_dm(to, text)
