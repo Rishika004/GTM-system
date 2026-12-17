@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     test_phone: str | None = None
     sender_name: str = "BD Team"
     sender_org: str = "Your Company"
+    booking_url: str | None = None  # Cal.com or Calendly link added to answers to "interested" replies
+    instantly_api_key: str | None = None
+    instantly_campaign_id: str | None = None
     db_path: str = "bdagent.db"
 
 

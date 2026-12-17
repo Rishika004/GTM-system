@@ -90,6 +90,10 @@ def send_due(run, store, settings, config, *, live: bool, now: datetime | None =
         if sent_today[m.channel] >= cap:
             counts["capped"] += 1
             continue
+        if "[BOOKING LINK]" in m.body:  # set BOOKING_URL in .env, then redraft
+            event(m, "needs_booking_link")
+            counts["skipped"] += 1
+            continue
         contact = next((c for c in store.contacts(m.business_id) if c.id == m.contact_id), None)
         kind = "email" if m.channel == "email" else "linkedin"
         if kind == "email":  # only an address printed on the business's own site; never a guessed one

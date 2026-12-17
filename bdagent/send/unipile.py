@@ -51,6 +51,18 @@ class UnipileSender:
         r.raise_for_status()
         return r.json()["chat_id"]
 
+    def reply_text(self, chat_id: str, after: datetime) -> str | None:
+        r = self.client.get(f"{self.base}/chats/{chat_id}/messages", params={"limit": 50},
+                            headers=self.headers, timeout=30)
+        r.raise_for_status()
+        for item in r.json().get("items", []):
+            ts = item.get("timestamp")
+            if item.get("is_sender") in (1, True) or not ts:
+                continue
+            if datetime.fromisoformat(ts.replace("Z", "+00:00")) > after:
+                return item.get("text") or "(empty reply)"
+        return None
+
     def has_reply(self, chat_id: str, after: datetime) -> bool:
         r = self.client.get(f"{self.base}/chats/{chat_id}/messages", params={"limit": 50},
                             headers=self.headers, timeout=30)

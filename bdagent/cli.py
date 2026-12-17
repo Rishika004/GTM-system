@@ -104,9 +104,16 @@ def followup(
             raise typer.Exit(1)
     store = Store(settings.db_path)
     run = store.get_run(run_id) if run_id else None
+    llm = None
+    try:  # replies are sorted and answered by the LLM; without a key they are only detected
+        from .llm import get_llm
+
+        llm = get_llm(settings)
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[yellow]Replies will not be sorted ({exc}).[/]")
     with httpx.Client(follow_redirects=True) as client:
         out = run_followup(store, settings, load_config(), live=live, simulate_days=simulate_days, client=client,
-                           echo=console.print, run=run)
+                           echo=console.print, run=run, llm=llm)
     console.print(out)
 
 
@@ -116,6 +123,7 @@ def approve(
     file: str = typer.Option(None, help="accounts.csv or the Excel file, with 'Checked by you' filled in"),
     tab: str = typer.Option(None, help="Excel tab (default: the run's lane, e.g. Buyers)"),
     ranks: str = typer.Option(None, help="Or list ranks directly: 1,2,5"),
+    reply: str = typer.Option(None, help="Approve one answer to a reply, by its id (see `bdagent replies`)"),
 ) -> None:
     """Approve the whole sequence of the accounts you checked. Nothing is sent until `bdagent followup`."""
     from .accounts.sequence import approve_accounts, checked_ranks
@@ -128,6 +136,15 @@ def approve(
     if run is None:
         console.print(f"[red]No run {run_id}.[/]")
         raise typer.Exit(1)
+    if reply:
+        m = next((m for m in store.messages(run.id) if m.id == reply and m.kind == "reply"), None)
+        if m is None:
+            console.print(f"[red]No reply draft {reply} in run {run.id}.[/]")
+            raise typer.Exit(1)
+        m.approved = True
+        store.update_message(m)
+        console.print(f"Approved reply {reply}. Nothing was sent: run `bdagent followup --run {run.id}` to send it.")
+        return
     if ranks:
         chosen = {int(x) for x in ranks.split(",") if x.strip()}
     elif file:
@@ -138,6 +155,49 @@ def approve(
     n = approve_accounts(run, store, chosen)
     console.print(f"Approved the sequences of {n} account(s) (ranks {sorted(chosen)}). Nothing was sent: "
                   f"run `bdagent followup --run {run.id}` to send in safe mode.")
+
+
+@app.command()
+def replies(run_id: str = typer.Option(..., "--run", help="Run id")) -> None:
+    """Who replied, what kind of reply it was, and the answer drafted for each (approve with --reply ID)."""
+    from .db import Store
+
+    store = Store(_settings().db_path)
+    run = store.get_run(run_id)
+    if run is None:
+        console.print(f"[red]No run {run_id}.[/]")
+        raise typer.Exit(1)
+    t = Table(title=f"Replies: run {run.id}")
+    for col in ("Account", "Kind", "What they said", "Answer draft id", "Approved", "Sent"):
+        t.add_column(col, overflow="fold")
+    drafts = [m for m in store.messages(run.id) if m.kind == "reply"]
+    for b in store.businesses(run.id):
+        for e in (e for e in store.events(b.id) if e.type == "reply_sorted"):
+            mine = [m for m in drafts if m.business_id == b.id]
+            m = mine[0] if mine else None
+            t.add_row(b.name, e.payload.get("kind", ""), e.payload.get("summary", ""), m.id if m else "-",
+                      "yes" if m and m.approved else "no", "yes" if m and m.sent_at else "no")
+    console.print(t)
+    for m in drafts:
+        console.print(f"\n[bold]{m.id}[/] ({m.channel})\n{m.body}")
+
+
+@app.command()
+def booked(
+    run_id: str = typer.Option(..., "--run", help="Run id"),
+    account: str = typer.Option(..., help="Account name as it appears in the sheet"),
+) -> None:
+    """Mark a meeting booked by hand (Gmail calendar emails are detected automatically by `followup`)."""
+    from .db import Store
+    from .replies import mark_booked
+
+    store = Store(_settings().db_path)
+    run = store.get_run(run_id)
+    name = mark_booked(run, store, account) if run else None
+    if not name:
+        console.print(f"[red]No account named {account!r} in run {run_id}.[/]")
+        raise typer.Exit(1)
+    console.print(f"Meeting booked with {name}.")
 
 
 @app.command()

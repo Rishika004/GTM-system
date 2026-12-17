@@ -70,3 +70,27 @@ def test_approve_command_approves_ticked_rows_from_the_csv(tmp_path, monkeypatch
     assert r.exit_code == 0, r.output
     assert "1 account" in r.output and "nothing was sent" in r.output.lower()
     assert Store("bdagent.db").messages(run.id)[0].approved
+
+
+def test_booked_replies_and_approve_reply_commands(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    from bdagent.db import Store
+    from bdagent.models import Business, Event, Message
+
+    monkeypatch.chdir(tmp_path)
+    st = Store("bdagent.db")
+    run = st.create_run("curiosity-buyers", "US")
+    st.upsert_business(Business(id="b1", run_id=run.id, name="Gimlet Labs", city="US", rank=1))
+    st.add_event(Event(message_id="m0", business_id="b1", type="reply_sorted", at=datetime.now(timezone.utc),
+                       payload={"kind": "interested", "summary": "wants a call", "reply_message_id": "m0"}))
+    st.add_message(Message(id="r1", contact_id="c", business_id="b1", channel="email", step=0, body="Hi, pick a time",
+                           kind="reply"))
+    r = CliRunner().invoke(app, ["replies", "--run", run.id])
+    assert r.exit_code == 0 and "interested" in r.output and "r1" in r.output, r.output
+    r = CliRunner().invoke(app, ["approve", "--run", run.id, "--reply", "r1"])
+    assert r.exit_code == 0 and Store("bdagent.db").messages(run.id)[0].approved, r.output
+    r = CliRunner().invoke(app, ["booked", "--run", run.id, "--account", "gimlet labs"])
+    assert r.exit_code == 0 and "Gimlet Labs" in r.output, r.output
+    r = CliRunner().invoke(app, ["booked", "--run", run.id, "--account", "Nobody"])
+    assert r.exit_code == 1

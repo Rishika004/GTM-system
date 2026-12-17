@@ -17,10 +17,24 @@ STOP_TYPES = ("reply", "bounce", "optout", "linkedin_declined", "callflow_goal",
 
 
 def should_stop(events: list[Event]) -> str | None:
+    away = {e.payload.get("reply_message_id") for e in events
+            if e.type == "reply_sorted" and e.payload.get("kind") == "out_of_office"}
     for e in events:
+        if e.type == "reply" and e.message_id in away:
+            continue  # an away message: the sequence carries on
         if e.type in STOP_TYPES:
             return e.type
     return None
+
+
+def _reply(sender, m, channel: str):
+    """(replied?, text). Senders that can read the reply give its text; older ones only say yes or no."""
+    after = _aware(m.sent_at)
+    if hasattr(sender, "reply_text"):
+        text = sender.reply_text(m.thread_id, after)
+        return text is not None, text
+    check = sender.replies_since if channel == "email" else sender.has_reply
+    return bool(check(m.thread_id, after)), None
 
 
 def _check_replies(run, store, senders, now, echo) -> None:
@@ -35,15 +49,16 @@ def _check_replies(run, store, senders, now, echo) -> None:
                     store.add_event(Event(message_id=m.id, business_id=m.business_id, type="bounce", at=now))
                     if m.real_recipient:
                         store.suppress(m.real_recipient, "bounce")
-                elif sender.replies_since(m.thread_id, _aware(m.sent_at)) and (m.id, "reply") not in known:
+                elif (m.id, "reply") not in known and (got := _reply(sender, m, "email"))[0]:
                     store.add_event(Event(message_id=m.id, business_id=m.business_id, type="reply",
-                                          payload={"channel": "email"}, at=now))
+                                          payload={"channel": "email", "text": got[1]}, at=now))
                     if m.real_recipient and "@" in m.real_recipient:
                         store.suppress(m.real_recipient, "replied: a person takes over")
-            elif m.channel.startswith("linkedin") and sender and hasattr(sender, "has_reply"):
-                if sender.has_reply(m.thread_id, _aware(m.sent_at)) and (m.id, "reply") not in known:
+            elif m.channel.startswith("linkedin") and sender and (hasattr(sender, "has_reply")
+                                                                  or hasattr(sender, "reply_text")):
+                if (m.id, "reply") not in known and (got := _reply(sender, m, "linkedin"))[0]:
                     store.add_event(Event(message_id=m.id, business_id=m.business_id, type="reply",
-                                          payload={"channel": "linkedin"}, at=now))
+                                          payload={"channel": "linkedin", "text": got[1]}, at=now))
         except Exception as exc:  # noqa: BLE001 - a failed check must not block the rest
             echo(f"Reply check failed for message {m.id}: {exc}")
 
@@ -55,7 +70,7 @@ def _active(store, run) -> bool:
 
 def run_followup(store, settings, config, *, live: bool, simulate_days: int = 0, now: datetime | None = None,
                  senders: dict | None = None, client=None, sleep=time.sleep, echo=lambda *a, **k: None,
-                 run=None) -> dict[str, int]:
+                 run=None, llm=None) -> dict[str, int]:
     """Follow up on one run, or (default) on every run that still has work pending."""
     if live and simulate_days:
         raise LiveSendRefused("--simulate-days is for demos and cannot be combined with --live.")
@@ -64,23 +79,30 @@ def run_followup(store, settings, config, *, live: bool, simulate_days: int = 0,
     total: dict[str, int] = {"stopped": 0}
     for r in runs:
         out = _followup_one(r, store, settings, config, live=live, simulate_days=simulate_days, now=now,
-                            senders=senders, client=client, sleep=sleep, echo=echo)
+                            senders=senders, client=client, sleep=sleep, echo=echo, llm=llm)
         for k, v in out.items():
             total[k] = total.get(k, 0) + v
     return total
 
 
 def _followup_one(run, store, settings, config, *, live, simulate_days, now, senders, client, sleep,
-                  echo) -> dict[str, int]:
+                  echo, llm=None) -> dict[str, int]:
+    from .replies import detect_meetings, sort_replies
+
     real_now = _aware(now or datetime.now(timezone.utc))
     eff_now = real_now + timedelta(days=simulate_days)
     _check_replies(run, store, senders, real_now, echo)
+    sorted_counts = sort_replies(run, store, settings, llm, now=real_now) if llm is not None else {}
+    for kind, n in sorted_counts.items():
+        echo(f"Replies sorted: {n} {kind.replace('_', ' ')}.")
+    meetings = detect_meetings(run, store, senders, now=real_now)
     stopped = 0
     for b in store.businesses(run.id):
         reason = should_stop(store.events(b.id))
         if not reason:
             continue
-        pending = [m for m in store.messages(run.id) if m.business_id == b.id and not m.sent_at and not m.cancelled]
+        pending = [m for m in store.messages(run.id) if m.business_id == b.id and not m.sent_at and not m.cancelled
+                   and m.kind == "sequence"]
         for m in pending:
             m.cancelled = True
             store.update_message(m)
@@ -89,4 +111,4 @@ def _followup_one(run, store, settings, config, *, live, simulate_days, now, sen
             echo(f"Stopped {b.name}: {reason}.")
     counts = send_due(run, store, settings, config, live=live, now=eff_now, senders=senders, client=client,
                       sleep=sleep, echo=echo)
-    return {**counts, "stopped": stopped}
+    return {**counts, "stopped": stopped, "meetings": meetings}
