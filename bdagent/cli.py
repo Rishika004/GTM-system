@@ -218,6 +218,42 @@ def booked(
 
 
 @app.command()
+def instantly(
+    run_id: str = typer.Option(..., "--run", help="Run id"),
+    out: str = typer.Option(None, help="Folder for instantly-leads.csv (default: output/<run id>)"),
+    push: bool = typer.Option(False, help="Also upload through Instantly's API (one test lead unless --live)"),
+    live: bool = typer.Option(False, help="Upload the real leads (needs typed confirmation)"),
+) -> None:
+    """Export approved sequences as an Instantly import file, and optionally upload them to a campaign."""
+    import httpx
+
+    from .db import Store
+    from .export.instantly import UPLOAD_CONFIRMATION, InstantlyRefused, instantly_rows, push_leads, write_instantly
+
+    settings = _settings()
+    store = Store(settings.db_path)
+    run = store.get_run(run_id)
+    if run is None:
+        console.print(f"[red]No run {run_id}.[/]")
+        raise typer.Exit(1)
+    path = write_instantly(run, store, out or f"output/{run.id}")
+    rows = instantly_rows(run, store)
+    console.print(f"Wrote {len(rows)} lead(s) to {path} (approved sequences, people with an email only). "
+                  "Campaign steps: instantly-sequence.txt in the same folder.")
+    if not push:
+        return
+    confirmation = typer.prompt(f'Type "{UPLOAD_CONFIRMATION}" to upload real leads', default="") if live else None
+    try:
+        with httpx.Client() as client:
+            n = push_leads(rows, settings, client, live=live, confirmation=confirmation)
+    except InstantlyRefused as exc:
+        console.print(f"[red]{exc}[/]")
+        raise typer.Exit(1)
+    console.print(f"Uploaded {n} lead(s) to the Instantly campaign" + ("" if live else " (one test lead, your address)")
+                  + ". The campaign sends only when you start it in Instantly.")
+
+
+@app.command()
 def stats(
     run_id: str = typer.Option(None, "--run", help="Run id (default: latest)"),
     pull_checks: bool = typer.Option(False, help="Read 'Checked by you' / 'Edited by hand' from the Google Sheet"),

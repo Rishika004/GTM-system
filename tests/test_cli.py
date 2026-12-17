@@ -107,3 +107,13 @@ def test_excel_command_writes_every_lane_and_the_funnel(tmp_path, monkeypatch):
     r = CliRunner().invoke(app, ["excel", "--runs", f"{a.id},{b.id}", "--out", "out/demo.xlsx"])
     assert r.exit_code == 0, r.output
     assert load_workbook("out/demo.xlsx").sheetnames[:3] == ["Buyers", "Partners", "Funnel"]
+
+
+def test_instantly_command_writes_the_import_file(tmp_path, monkeypatch):
+    from bdagent.db import Store
+
+    monkeypatch.chdir(tmp_path)
+    run = Store("bdagent.db").create_run("curiosity-buyers", "US")
+    r = CliRunner().invoke(app, ["instantly", "--run", run.id, "--out", "out"])
+    assert r.exit_code == 0, r.output
+    assert (tmp_path / "out" / "instantly-leads.csv").exists() and "0 lead" in r.output

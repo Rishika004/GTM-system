@@ -45,7 +45,8 @@ Review the seed lists in `seeds/` first (name,domain per row), then:
 bdagent accounts --lane buyers --seeds seeds/buyers.csv --target 15
 bdagent accounts --lane investors --seeds seeds/investors.csv --target 15
 bdagent accounts --lane partners --seeds seeds/partners.csv --target 15
-bdagent sheet --runs <buyers id>,<investors id>,<partners id>
+bdagent sheet --runs <buyers id>,<investors id>,<partners id>     # Google Sheet, or:
+bdagent excel --runs <buyers id>,<investors id>,<partners id>     # one Excel file, no Google account
 ```
 
 If a run stops (out of credits, network, LLM limit), the error prints the exact command to continue:
@@ -69,11 +70,41 @@ If a run stops (out of credits, network, LLM limit), the error prints the exact 
    people), and per person an email (120 words at most) and a LinkedIn note (280 characters at most).
    Any number or name in a draft that is not in a checked fact or Curiosity's allowed facts gets one
    redraft; if it is still there, the draft is dropped and logged.
+7. **Sequence**: per person, a day-3 email bump, a day-6 LinkedIn message and a day-10 last email, under
+   the same claims check.
+
+### From approval to booked meeting
+
+```
+bdagent approve --run <id> --file output/curiosity-gtm.xlsx   # every row you marked "Checked by you"
+bdagent followup --run <id>                                     # safe mode: sends to TEST_EMAIL / TEST_LINKEDIN_URL
+bdagent replies --run <id>                                      # who replied, what kind, the drafted answer
+bdagent approve --run <id> --reply <message id>                 # approve one answer, then followup sends it
+bdagent booked --run <id> --account "Gimlet Labs"               # a meeting booked outside Gmail
+bdagent stats --run <id>                                        # includes the funnel
+```
+
+- `followup` checks replies (Gmail and LinkedIn), sorts each one (interested, question, referral, not now,
+  not interested, out of office) and drafts an answer. Interested people get your `BOOKING_URL`; until it
+  is set the draft holds `[BOOKING LINK]` and will not send. "Not interested" is suppressed for good; an
+  out-of-office reply does not stop the sequence.
+- A meeting counts as booked when a calendar invite or booking confirmation (Google Calendar, Cal.com,
+  Calendly) in your Gmail names someone who replied.
+- The **Funnel** tab counts accounts at each stage: found, passed every check, ranked, drafted, approved,
+  contacted, replied, interested, meetings booked, plus reply and meeting rates.
+
+### Instantly and Clay
+
+- `bdagent instantly --run <id>` writes `instantly-leads.csv` (one lead per approved person with an email,
+  the three emails as custom variables) and `instantly-sequence.txt` (how to set up the campaign steps).
+  `--push` uploads one test lead to your `INSTANTLY_CAMPAIGN_ID`, addressed to `TEST_EMAIL`; `--push --live`
+  uploads the real leads after typed confirmation. The campaign only sends when you start it in Instantly.
+- `docs/clay-buyers-lane.md` rebuilds the buyers lane as a Clay table, step by step, for comparison.
 
 ### Outputs
 
-`output/<run id>/`: `accounts.csv`, `evidence.csv`, `needs_review.csv`, `rejected.csv`, `drafts.csv`, and
-`briefs/`. `bdagent sheet` puts all three lanes in one Google Sheet with "Checked by you" and "Edited by
+`output/<run id>/`: `accounts.csv`, `funnel.csv`, `evidence.csv`, `needs_review.csv`, `rejected.csv`,
+`drafts.csv`, and `briefs/`. `bdagent sheet` puts all three lanes in one Google Sheet with "Checked by you" and "Edited by
 hand" columns for the hand check.
 
 ### Safety rules
