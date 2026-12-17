@@ -40,7 +40,12 @@ class GmailSender:
         token = Path(settings.gmail_token_file)
         creds = Credentials.from_authorized_user_file(str(token), SCOPES) if token.exists() else None
         if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
+            from google.auth.exceptions import RefreshError
+
+            try:
+                creds.refresh(Request())
+            except RefreshError:  # expired or revoked: sign in again in the browser
+                creds = None
         if not creds or not creds.valid:
             flow = InstalledAppFlow.from_client_secrets_file(settings.gmail_credentials_file, SCOPES)
             creds = flow.run_local_server(port=0)

@@ -202,3 +202,38 @@ def test_live_sends_have_no_test_note(store, settings_with_tests, monkeypatch):
     from bdagent.send import with_test_note
 
     assert with_test_note("Hello", None, None, live=True) == "Hello"
+
+
+def test_expired_gmail_token_asks_to_sign_in_again(tmp_path, monkeypatch):
+    import google.oauth2.credentials as gcred
+    import google_auth_oauthlib.flow as gflow
+    import googleapiclient.discovery as gdisc
+    from google.auth.exceptions import RefreshError
+
+    from bdagent.send.gmail import GmailSender
+    from bdagent.settings import Settings
+
+    token = tmp_path / "token.json"
+    token.write_text("{}")
+
+    class Old:
+        expired, refresh_token, valid = True, "r", False
+
+        def refresh(self, req):
+            raise RefreshError("invalid_grant: Token has been expired or revoked.")
+
+    class New:
+        valid = True
+
+        def to_json(self):
+            return '{"new": 1}'
+
+    class Flow:
+        def run_local_server(self, port):
+            return New()
+
+    monkeypatch.setattr(gcred.Credentials, "from_authorized_user_file", staticmethod(lambda *a: Old()))
+    monkeypatch.setattr(gflow.InstalledAppFlow, "from_client_secrets_file", staticmethod(lambda *a: Flow()))
+    monkeypatch.setattr(gdisc, "build", lambda *a, **k: "service")
+    g = GmailSender(Settings(_env_file=None, gmail_token_file=str(token)))
+    assert g.service == "service" and token.read_text() == '{"new": 1}'
