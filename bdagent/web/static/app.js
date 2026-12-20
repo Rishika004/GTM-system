@@ -110,10 +110,13 @@ function markNav(key) {
 async function showNewSearch(lane = "buyers") {
   markNav("new");
   const o = await api(`/api/search-options?lane=${lane}`);
-  const checks = (name, values, label, labels = {}) => h("fieldset", { class: "f-field" },
+  const checks = (name, values, label, labels = {}, other = null) => h("fieldset", { class: "f-field" },
     h("legend", {}, label),
     h("div", { class: "chips" }, values.map((v) => h("label", { class: "chip" },
-      h("input", { type: "checkbox", name, value: v, checked: true }), labels[v] || nice(v)))));
+      h("input", { type: "checkbox", name, value: v, checked: true }), labels[v] || nice(v)))),
+    other ? [h("label", { class: "other-label", for: `f-${other.name}` }, other.label),
+      h("input", { class: "field", id: `f-${other.name}`, name: other.name, placeholder: other.placeholder }),
+      h("small", {}, other.help)] : null);
   const radios = (name, values, pick, label, labels = {}) => h("fieldset", { class: "f-field" },
     h("legend", {}, label),
     h("div", { class: "chips" }, values.map((v) => h("label", { class: "chip" },
@@ -125,8 +128,12 @@ async function showNewSearch(lane = "buyers") {
     h("div", { class: "f-field" }, h("label", { for: "f-name" }, "Search name"),
       h("input", { class: "field", id: "f-name", name: "name", placeholder: `${LANE_NAMES[lane]}, ${o.region}, today` })),
     radios("region", o.regions, o.region, "Where"),
-    checks("account_types", o.account_types, "Account types"),
-    checks("signals", o.signals, "Signals that show they need you now", SIGNAL_NAMES),
+    checks("account_types", o.account_types, "Account types", {}, { name: "other_account_types",
+      label: "Other account types (optional)", placeholder: "for example: robotics company, AI video startup, AI chip startup",
+      help: "Separate with commas, up to 5. Untick everything above to search only these." }),
+    checks("signals", o.signals, "Signals that show they need you now", SIGNAL_NAMES, { name: "other_signals",
+      label: "Other signals (optional)", placeholder: "for example: launched an AI agent product, hired a Chief AI Officer",
+      help: "Write each as something that happened, separated with commas, up to 5. Each one becomes its own news search, checked like the others." }),
     h("div", { class: "f-field" }, h("label", { for: "f-extra" }, "Extra words (optional)"),
       h("input", { class: "field", id: "f-extra", name: "extra_words", placeholder: "for example: robotics, Europe, video" }),
       h("small", {}, "Added to every search, so only stories that mention them are found.")),
@@ -141,6 +148,7 @@ async function showNewSearch(lane = "buyers") {
     const fd = new FormData(form);
     return { lane: fd.get("lane"), name: fd.get("name") || "", region: fd.get("region"),
       account_types: fd.getAll("account_types"), signals: fd.getAll("signals"), roles: fd.getAll("roles"),
+      other_account_types: fd.get("other_account_types") || "", other_signals: fd.get("other_signals") || "",
       extra_words: fd.get("extra_words") || "", target: Number(fd.get("target")), known_companies: fd.get("known_companies") || "" };
   };
   const estimate = async () => {
@@ -150,6 +158,11 @@ async function showNewSearch(lane = "buyers") {
       err.textContent = "";
     } catch (e) { cost.textContent = ""; err.textContent = e.message; }
   };
+  let typing;
+  form.addEventListener("input", (ev) => {
+    if (ev.target.type !== "text" && ev.target.tagName !== "TEXTAREA") return;
+    clearTimeout(typing); typing = setTimeout(estimate, 500);
+  });
   form.addEventListener("change", (ev) => {
     if (ev.target.name === "lane") { showNewSearch(ev.target.value); return; }
     estimate();

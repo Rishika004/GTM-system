@@ -73,3 +73,33 @@ def test_saved_search_is_what_a_resume_loads(tmp_path):
     plain = st.create_run("gtm-partners", "US")
     assert lane_for_run(plain, tmp_path / "out") is None
     assert json.loads((tmp_path / "out" / run.id / "search.json").read_text())["lane"] == "buyers"
+
+
+def test_typed_account_types_are_added_and_named_in_the_hint():
+    lane = build_lane(form(account_types=["ai lab"], other_account_types="robotics company, AI video startup"))
+    assert list(lane.fit_tiers) == ["ai lab", "robotics company", "ai video startup"]
+    assert lane.fit_tiers["robotics company"] == 0.9
+    assert "robotics company" in lane.names_hint and "ai video startup" in lane.names_hint
+
+
+def test_typed_account_types_alone_are_enough():
+    lane = build_lane(form(account_types=[], other_account_types="AI chip startup"))
+    assert list(lane.fit_tiers) == ["ai chip startup"]
+
+
+def test_typed_signals_become_their_own_searches_and_count_toward_demand():
+    lane = build_lane(form(signals=["funding"], extra_words="Europe",
+                           other_signals="launched an AI agent product\nopened a new data center"))
+    assert list(lane.signal_queries) == ["funding", "launched_an_ai_agent_product", "opened_a_new_data_center"]
+    assert lane.signal_queries["opened_a_new_data_center"] == ["opened a new data center AI Europe"]
+    assert lane.components["demand"].signals == list(lane.signal_queries)
+
+
+def test_typed_signals_alone_are_enough_and_bad_ones_are_refused():
+    assert list(build_lane(form(signals=[], other_signals="hired a Chief AI Officer")).signal_queries) == \
+        ["hired_a_chief_ai_officer"]
+    for bad in ("x" * 81, "a, b, c, d, e, f"):
+        with pytest.raises(ValueError):
+            build_lane(form(other_signals=bad))
+    with pytest.raises(ValueError):
+        build_lane(form(account_types=[], other_account_types=""))

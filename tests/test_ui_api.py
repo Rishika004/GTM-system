@@ -187,3 +187,15 @@ def test_a_bad_form_is_refused_and_nothing_starts(env, change, word):
     client, _, _, _, jobs = env
     r = client.post("/api/searches", json={**FORM, **change})
     assert r.status_code == 400 and word in r.json()["error"] and jobs == []
+
+
+def test_a_search_can_use_only_typed_types_and_signals(env):
+    import json
+
+    client, _, _, _, jobs = env
+    form = {**FORM, "account_types": [], "signals": [], "known_companies": "",
+            "other_account_types": "robotics company", "other_signals": "launched an AI agent product"}
+    assert client.post("/api/searches/estimate", json=form).json()["searches"] > 0
+    assert client.post("/api/searches", json=form).status_code == 200
+    saved = json.loads(open(jobs[-1][2], encoding="utf-8").read())
+    assert saved["other_signals"] == "launched an AI agent product"
