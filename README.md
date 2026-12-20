@@ -56,17 +56,25 @@ If a run stops (out of credits, network, LLM limit), the error prints the exact 
 ### The web app
 
 ```
-bdagent ui          # then open http://127.0.0.1:8510
+bdagent ui          # set UI_PASSWORD in .env first; then open http://127.0.0.1:8510 and sign in
 ```
 
-- **Lanes** (Buyers, Investors, Partners): the ranked accounts with their "why now" signal and status. Open
+- **New search**: say who you are looking for (buyers, investors or partners), where (United States or
+  India), which account types, which signals (funding, compute deals, GPU hiring...), extra words, which
+  people to reach, how many accounts, and any companies you already know. It shows about how many web
+  searches the search will use; nothing is spent until you click Run search. The search's page then shows
+  each step (find, read, people, check, rank, draft, follow-ups) and fills in as they finish; a stopped
+  search shows why, with a Continue button. The same search from the command line:
+  `bdagent accounts --search output/searches/<id>.json`.
+- **Searches**: every search, newest first. Open one for its ranked accounts with their "why now" signal
+  and status. Open
   one to see the score breakdown, every checked signal with its quote and source, and each person's
   sequence as a day 0 / 3 / 6 / 10 timeline. Edit any unsent step, and approve or un-approve the account's
   sequence with one button. "Needs review" accounts are listed under the ranked ones.
 - **Replies**: each reply with its kind, what they said, and the drafted answer to edit and approve; mark a
   meeting booked.
 - **Funnel**: found to meeting booked, per lane, with reply and meeting rates; download everything as Excel.
-- **Runs**: start a lane run, continue a stopped one, or run follow-ups, and watch the log.
+- **Runs**: start a lane run with its full profile, continue a stopped one, or run follow-ups, and watch the log.
 
 It listens on this computer only (127.0.0.1). Follow-ups started from it always run in safe mode; live
 sending stays on the command line behind typed confirmation.

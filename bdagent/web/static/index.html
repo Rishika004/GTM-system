@@ -7,19 +7,34 @@
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<div class="shell">
+<div class="signin" id="signin" hidden>
+  <form class="signin-card" id="signin-form">
+    <span class="brand-name">GTM System</span>
+    <p class="signin-sub">Find accounts with a reason to talk now, the people to reach, and a checked first message.</p>
+    <label for="password">Password</label>
+    <input class="field" id="password" type="password" autocomplete="current-password" required>
+    <p class="warn-text" id="signin-error" role="alert"></p>
+    <button class="btn primary" type="submit">Sign in</button>
+  </form>
+</div>
+<div class="shell" id="shell" hidden>
   <nav class="rail" aria-label="Sections">
     <div class="brand">
       <span class="brand-name">GTM System</span>
       <span class="brand-sub">Accounts, outreach, replies</span>
     </div>
-    <div class="rail-group" id="lane-links"></div>
+    <a class="new-search" href="#/new" data-nav="new">New search</a>
+    <div class="rail-group">
+      <span class="rail-label">Searches</span>
+      <div id="search-links" class="rail-group"></div>
+    </div>
     <div class="rail-group">
       <a href="#/replies" data-nav="replies">Replies <span class="count" id="reply-count"></span></a>
       <a href="#/funnel" data-nav="funnel">Funnel</a>
       <a href="#/runs" data-nav="runs">Runs</a>
     </div>
     <p class="rail-note">Safe mode: every message goes to your own test inbox and LinkedIn. Nothing is sent from this screen to a real person.</p>
+    <button class="btn quiet signout" id="signout" type="button">Sign out</button>
   </nav>
   <main id="view" tabindex="-1"></main>
 </div>

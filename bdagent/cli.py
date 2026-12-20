@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import typer
 from rich.console import Console
@@ -38,6 +39,7 @@ def doctor() -> None:
 def accounts(
     lane: str = typer.Option(None, help="buyers, investors or partners"),
     target: int = typer.Option(15, help="How many ranked accounts to return"),
+    search: str = typer.Option(None, help="A search saved by the web app's New search form (JSON)"),
     seeds: str = typer.Option(None, help="Reviewed seed list, e.g. seeds/buyers.csv (name,domain)"),
     resume: str = typer.Option(None, help="Run id to continue after a failure"),
     offline: bool = typer.Option(False, help="Use only cached pages, searches and LLM answers"),
@@ -48,12 +50,27 @@ def accounts(
     from .llm import ConfigError
     from .pipeline import StageError
 
+    form = None
+    if search:
+        import json
+
+        from pydantic import ValidationError
+
+        from .search_form import SearchForm
+
+        try:
+            form = SearchForm(**json.loads(Path(search).read_text(encoding="utf-8")))
+        except (OSError, ValueError, ValidationError) as exc:
+            msgs = [e["msg"].removeprefix("Value error, ") for e in exc.errors()] if isinstance(exc, ValidationError) else [str(exc)]
+            console.print(f"[red]The search cannot run: {'; '.join(msgs)}[/]")
+            raise typer.Exit(1)
+        lane, target = form.lane, form.target
     if not resume and lane not in LANES:
         console.print("[red]--lane must be buyers, investors or partners.[/]")
         raise typer.Exit(1)
     try:
         run = ap.run_accounts(lane, target, _settings(), load_config(), seeds_path=seeds, resume=resume,
-                              offline=offline, echo=console.print)
+                              offline=offline, echo=console.print, **({"search": form} if form else {}))
     except StageError as exc:
         console.print(f"[red]{exc}[/]")
         raise typer.Exit(1)
@@ -260,8 +277,12 @@ def ui(port: int = typer.Option(8510, help="Port on this computer")) -> None:
 
     from .web.app import create_app
 
+    settings = _settings()
+    if not settings.ui_password:
+        console.print("[red]Set UI_PASSWORD in .env first: the app asks for it before showing anything.[/]")
+        raise typer.Exit(1)
     console.print(f"Open http://127.0.0.1:{port} (Ctrl+C to stop)")
-    uvicorn.run(create_app(_settings()), host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(create_app(settings), host="127.0.0.1", port=port, log_level="warning")
 
 
 @app.command()

@@ -117,3 +117,37 @@ def test_instantly_command_writes_the_import_file(tmp_path, monkeypatch):
     r = CliRunner().invoke(app, ["instantly", "--run", run.id, "--out", "out"])
     assert r.exit_code == 0, r.output
     assert (tmp_path / "out" / "instantly-leads.csv").exists() and "0 lead" in r.output
+
+
+def test_accounts_command_runs_a_saved_search_file(tmp_path, monkeypatch):
+    import json
+
+    import bdagent.accounts.pipeline as ap
+
+    monkeypatch.chdir(tmp_path)
+    got = {}
+
+    def fake(lane, target, settings, config, **kw):
+        got.update(lane=lane, target=target, **kw)
+        from datetime import datetime, timezone
+
+        from bdagent.models import Run
+        return Run(id="r1", industry="gtm-buyers", city="India", started_at=datetime.now(timezone.utc))
+
+    monkeypatch.setattr(ap, "run_accounts", fake)
+    f = tmp_path / "s.json"
+    f.write_text(json.dumps({"lane": "buyers", "region": "India", "account_types": ["neocloud"],
+                             "signals": ["funding"], "roles": ["economic"], "target": 5}))
+    r = CliRunner().invoke(app, ["accounts", "--search", str(f)])
+    assert r.exit_code == 0, r.output
+    assert got["lane"] == "buyers" and got["target"] == 5 and got["search"].region == "India"
+    f.write_text(json.dumps({"lane": "buyers", "region": "Mars"}))
+    r = CliRunner().invoke(app, ["accounts", "--search", str(f)])
+    assert r.exit_code == 1 and "United States or India" in r.output
+
+
+def test_ui_command_needs_a_password(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("UI_PASSWORD", raising=False)
+    r = CliRunner().invoke(app, ["ui"])
+    assert r.exit_code == 1 and "UI_PASSWORD" in r.output

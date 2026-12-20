@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     instantly_api_key: str | None = None
     instantly_campaign_id: str | None = None
     db_path: str = "bdagent.db"
+    ui_password: str | None = None  # the web app's sign-in password
 
 
 class Caps(BaseModel):

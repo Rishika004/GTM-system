@@ -1,10 +1,13 @@
-"""`bdagent ui`: a local web app over the same database. Read accounts, edit and approve drafts, answer replies,
-see the funnel, and start runs. It binds to 127.0.0.1 only, and it can never send live: the follow-up job it
-starts is always safe mode (every message goes to your TEST_* contacts).
+"""`bdagent ui`: a local web app over the same database. Sign in, start a search from the New search form, read
+accounts, edit and approve drafts, answer replies, see the funnel. It binds to 127.0.0.1 only, and it can never
+send live: the follow-up job it starts is always safe mode (every message goes to your TEST_* contacts).
 """
 from __future__ import annotations
 
+import hmac
+import json
 import os
+import secrets
 import subprocess
 import sys
 import uuid
@@ -13,6 +16,7 @@ from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Mount, Route
@@ -23,6 +27,7 @@ from ..funnel import FUNNEL_COLUMNS, funnel, funnel_rows
 from ..lanes import LANES, lane_of
 from ..models import Event
 from ..outreach_text import OPT_OUT
+from ..search_form import SearchForm, build_lane, estimate_searches, form_options, parse_known
 
 STATIC = Path(__file__).parent / "static"
 PROJECT = Path(__file__).resolve().parents[2]
@@ -46,6 +51,25 @@ async def _no_cache(request, call_next):
 
 def _error(msg: str, code: int) -> JSONResponse:
     return JSONResponse({"error": msg}, status_code=code)
+
+
+OPEN_API = ("/api/login", "/api/logout", "/api/me")
+
+
+async def _signed_in(request, call_next):
+    """Every API route but sign-in needs the session; the page and its files carry no data."""
+    path = request.url.path
+    if path.startswith("/api/") and path not in OPEN_API and not request.session.get("ok"):
+        return _error("Sign in first.", 401)
+    return await call_next(request)
+
+
+def _form_errors(exc) -> str:
+    from pydantic import ValidationError
+
+    if isinstance(exc, ValidationError):
+        return " ".join(e["msg"].removeprefix("Value error, ") for e in exc.errors())
+    return str(exc)
 
 
 def create_app(settings, *, out_dir: Path | str = "output", launch=_launch) -> Starlette:
@@ -77,6 +101,115 @@ def create_app(settings, *, out_dir: Path | str = "output", launch=_launch) -> S
 
     async def page(request):
         return FileResponse(STATIC / "index.html")
+
+    async def login(request):
+        given = str((await request.json()).get("password") or "")
+        want = settings.ui_password or ""
+        if not want or not hmac.compare_digest(given.encode(), want.encode()):
+            return _error("That password is not right.", 401)
+        request.session["ok"] = True
+        return JSONResponse({"signed_in": True})
+
+    async def logout(request):
+        request.session.clear()
+        return JSONResponse({"signed_in": False})
+
+    async def me(request):
+        return JSONResponse({"signed_in": bool(request.session.get("ok"))})
+
+    def job_state(j) -> str:
+        h = j["handle"]
+        code = h.poll() if hasattr(h, "poll") else None
+        return "running" if code is None else ("finished" if code == 0 else "stopped")
+
+    def log_tail(j, n=40) -> str:
+        if not j["log"].exists():
+            return ""
+        return "\n".join(j["log"].read_text(encoding="utf-8", errors="replace").splitlines()[-n:])
+
+    def job_for_run(run) -> dict | None:
+        """The newest job of this app that works on this run (a search it started, or a continue)."""
+        mine = [j for j in jobs.values() if j.get("run_id") == run.id
+                or (j.get("search") and (run.counters.get("search") or {}).get("job") == j["id"])]
+        return max(mine, key=lambda j: j["started"]) if mine else None
+
+    def search_row(r) -> dict:
+        s = r.counters.get("search") or {}
+        lane = lane_of(r.industry)
+        f = funnel(r, store)
+        j = job_for_run(r)
+        stage = r.counters.get("stage") or ("done" if f["Ranked"] else "")
+        state = job_state(j) if j else ("finished" if stage == "done" or f["Ranked"] else "stopped")
+        return {"run_id": r.id, "lane": lane, "name": s.get("name") or f"{lane.title()}, {r.city}",
+                "region": r.city, "started_at": r.started_at.isoformat(), "target": s.get("target"),
+                "stage": stage, "state": state, "found": f["Accounts found"], "checked": f["Passed every check"],
+                "ranked": f["Ranked"], "drafted": f["Drafted"]}
+
+    async def searches(request):
+        runs = sorted((r for r in store.runs() if lane_of(r.industry)), key=lambda r: r.started_at, reverse=True)
+        pending = [{"job": j["id"], "lane": j["search"]["lane"], "name": j["search"]["name"],
+                    "started_at": j["started"], "state": job_state(j)}
+                   for j in jobs.values() if j.get("search") and not any(
+                       (r.counters.get("search") or {}).get("job") == j["id"] for r in runs)]
+        return JSONResponse({"searches": [search_row(r) for r in runs], "starting": pending})
+
+    async def search_options(request):
+        lane = request.query_params.get("lane", "buyers")
+        if lane not in LANES:
+            return _error("Choose buyers, investors or partners.", 400)
+        return JSONResponse(form_options(lane))
+
+    def read_form(data) -> SearchForm:
+        data = {k: v for k, v in data.items() if k != "job"}
+        if "target" in data:
+            data["target"] = int(data["target"])
+        return SearchForm(**data)
+
+    async def search_estimate(request):
+        try:
+            f = read_form(await request.json())
+            return JSONResponse({"searches": estimate_searches(build_lane(f), f.target)})
+        except (ValueError, TypeError) as exc:
+            return _error(_form_errors(exc), 400)
+
+    async def start_search(request):
+        try:
+            f = read_form(await request.json())
+            build_lane(f)
+        except (ValueError, TypeError) as exc:
+            return _error(_form_errors(exc), 400)
+        _, bad = parse_known(f.known_companies)
+        if bad:
+            return _error("Known companies: " + "; ".join(bad), 400)
+        jid = uuid.uuid4().hex[:8]
+        if not f.name.strip():
+            f.name = f"{f.lane.title()}, {f.region}, {datetime.now().strftime('%d %b')}"
+        f.job = jid
+        path = out_dir / "searches" / f"{jid}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(f.model_dump(), indent=2), encoding="utf-8")
+        args = ["accounts", "--search", str(path)]
+        log = out_dir / "jobs" / f"{jid}.log"
+        jobs[jid] = {"id": jid, "args": args, "log": log, "handle": launch(args, log), "search": f.model_dump(),
+                     "started": datetime.now(timezone.utc).isoformat()}
+        return JSONResponse({"job": jid, "name": f.name})
+
+    async def search_job(request):
+        j = jobs.get(request.path_params["jid"])
+        if j is None:
+            return _error("No such search.", 404)
+        run = next((r for r in store.runs() if (r.counters.get("search") or {}).get("job") == j["id"]), None)
+        return JSONResponse({"run_id": run.id if run else None, "state": job_state(j), "log": log_tail(j, 15)})
+
+    async def search_detail(request):
+        try:
+            r = store.get_run(request.path_params["run_id"])
+        except KeyError:
+            return _error("No such search.", 404)
+        if not lane_of(r.industry):
+            return _error("No such search.", 404)
+        j = job_for_run(r)
+        return JSONResponse({**search_row(r), "search": r.counters.get("search"), "log": log_tail(j, 15) if j else ""})
 
     async def lanes(request):
         return JSONResponse([{"lane": lane, "run_id": r.id, "started_at": r.started_at.isoformat(),
@@ -239,7 +372,7 @@ def create_app(settings, *, out_dir: Path | str = "output", launch=_launch) -> S
             seeds = PROJECT / "seeds" / f"{lane}.csv"
             if seeds.exists():
                 args += ["--seeds", str(seeds)]
-        elif action in ("resume", "followup") and store.get_run(str(data.get("run_id"))):
+        elif action in ("resume", "followup") and data.get("run_id") in {r.id for r in store.runs()}:
             args = (["accounts", "--resume", data["run_id"]] if action == "resume"
                     else ["followup", "--run", data["run_id"]])  # safe mode only: never --live from here
         else:
@@ -247,7 +380,8 @@ def create_app(settings, *, out_dir: Path | str = "output", launch=_launch) -> S
         jid = uuid.uuid4().hex[:8]
         log = out_dir / "jobs" / f"{jid}.log"
         jobs[jid] = {"id": jid, "args": args, "log": log, "handle": launch(args, log),
-                     "started": datetime.now(timezone.utc).isoformat()}
+                     "started": datetime.now(timezone.utc).isoformat(),
+                     "run_id": data.get("run_id") if action == "resume" else None}
         return JSONResponse({"id": jid, "args": args})
 
     async def list_jobs(request):
@@ -265,6 +399,15 @@ def create_app(settings, *, out_dir: Path | str = "output", launch=_launch) -> S
 
     routes = [
         Route("/", page),
+        Route("/api/login", login, methods=["POST"]),
+        Route("/api/logout", logout, methods=["POST"]),
+        Route("/api/me", me),
+        Route("/api/searches", searches),
+        Route("/api/searches", start_search, methods=["POST"]),
+        Route("/api/search-options", search_options),
+        Route("/api/searches/estimate", search_estimate, methods=["POST"]),
+        Route("/api/searches/job/{jid}", search_job),
+        Route("/api/searches/{run_id}", search_detail),
         Route("/api/lanes", lanes),
         Route("/api/runs/{run_id}/accounts", accounts),
         Route("/api/runs/{run_id}/review", review),
@@ -282,4 +425,7 @@ def create_app(settings, *, out_dir: Path | str = "output", launch=_launch) -> S
     ]
     app = Starlette(routes=routes)
     app.add_middleware(BaseHTTPMiddleware, dispatch=_no_cache)
+    app.add_middleware(BaseHTTPMiddleware, dispatch=_signed_in)
+    # a new secret on every start: signing in again after a restart is expected
+    app.add_middleware(SessionMiddleware, secret_key=secrets.token_hex(32), same_site="strict", https_only=False)
     return app

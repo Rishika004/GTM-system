@@ -5,7 +5,13 @@ const LANE_NAMES = { buyers: "Buyers", investors: "Investors", partners: "Partne
 const CHANNEL = { email: "Email", linkedin_invite: "LinkedIn invite", linkedin_dm: "LinkedIn message" };
 const KIND = { interested: "Interested", question: "Question", referral: "Referral", not_now: "Not now",
   not_interested: "Not interested", out_of_office: "Out of office" };
-const state = { lanes: [], person: {} };
+const STAGES = [["discover", "Find"], ["read", "Read"], ["people", "People"], ["check", "Check"],
+  ["rank", "Rank"], ["draft", "Draft"], ["sequence", "Follow-ups"]];
+const ROLE_NAMES = { economic: "Decision-maker", technical: "Technical lead", finance: "Finance" };
+const SIGNAL_NAMES = { funding: "Funding round", compute_deal: "Compute deal", gpu_hiring: "GPU hiring",
+  launch: "Model launch", fleet: "GPU fleet growth" };
+const nice = (s) => s.replace(/_/g, " ").replace(/\bai\b/gi, "AI").replace(/^./, (c) => c.toUpperCase());
+const state = { searches: [], starting: [], person: {} };
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -26,6 +32,7 @@ async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined });
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
+  if (res.status === 401 && path !== "/api/login") { showSignin(); throw new Error("Sign in first."); }
   if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
   return data;
 }
@@ -43,36 +50,181 @@ function link(url, text) {
 }
 
 const view = () => document.getElementById("view");
-const laneRun = (lane) => state.lanes.find((l) => l.lane === lane);
+const searchOf = (runId) => state.searches.find((s) => s.run_id === runId);
+
+// ---------- sign-in ----------
+function showSignin() {
+  document.getElementById("shell").hidden = true;
+  document.getElementById("signin").hidden = false;
+  document.getElementById("password").focus();
+}
+
+document.getElementById("signin-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const pw = document.getElementById("password");
+  const err = document.getElementById("signin-error");
+  try {
+    await api("/api/login", { method: "POST", body: { password: pw.value } });
+    pw.value = ""; err.textContent = "";
+    start();
+  } catch (e) { err.textContent = e.message; pw.select(); }
+});
+
+document.getElementById("signout").addEventListener("click", async () => {
+  await api("/api/logout", { method: "POST" });
+  location.hash = "";
+  showSignin();
+});
 
 // ---------- rail ----------
-async function loadLanes() {
-  state.lanes = await api("/api/lanes");
-  const box = document.getElementById("lane-links");
-  box.replaceChildren(...state.lanes.map((l) =>
-    h("a", { href: `#/lane/${l.lane}`, "data-nav": `lane-${l.lane}` }, LANE_NAMES[l.lane] || l.lane,
-      h("span", { class: "count" }, l.funnel["Ranked"]))));
-  if (!state.lanes.length) box.append(h("p", { class: "note" }, "No runs yet. Start one under Runs."));
-  let replies = 0;
-  for (const l of state.lanes) replies += l.funnel["Replied"];
-  document.getElementById("reply-count").textContent = replies || "";
+async function loadSearches() {
+  const data = await api("/api/searches");
+  state.searches = data.searches;
+  state.starting = data.starting;
+  const box = document.getElementById("search-links");
+  box.replaceChildren(
+    ...state.starting.map((s) => h("a", { href: `#/starting/${s.job}`, "data-nav": `job-${s.job}`, class: "s-link" },
+      h("span", { class: "s-name" }, s.name), h("span", { class: "s-meta" }, "starting"))),
+    ...state.searches.slice(0, 12).map((s) => h("a", { href: `#/search/${s.run_id}`, "data-nav": `search-${s.run_id}`, class: "s-link" },
+      h("span", { class: "s-name" }, s.name),
+      h("span", { class: `s-meta ${s.state}` }, s.state === "running" ? "running" : `${LANE_NAMES[s.lane]}, ${s.ranked}`))));
+  if (!state.searches.length && !state.starting.length) box.append(h("p", { class: "note" }, "No searches yet."));
+}
+
+async function loadReplyCount() {
+  let n = 0;
+  for (const s of latestPerLane()) n += (await api(`/api/runs/${s.run_id}/replies`)).length;
+  document.getElementById("reply-count").textContent = n || "";
+}
+
+function latestPerLane() {
+  const seen = new Set();
+  return state.searches.filter((s) => !seen.has(s.lane) && seen.add(s.lane));
 }
 
 function markNav(key) {
   document.querySelectorAll(".rail a").forEach((a) => a.classList.toggle("on", a.dataset.nav === key));
 }
 
-// ---------- accounts ----------
-async function showLane(lane, accountId) {
-  markNav(`lane-${lane}`);
-  const run = laneRun(lane);
-  if (!run) { view().replaceChildren(h("div", { class: "empty" }, "No run for this lane yet.")); return; }
-  const [rows, review] = await Promise.all([api(`/api/runs/${run.run_id}/accounts`), api(`/api/runs/${run.run_id}/review`)]);
+// ---------- new search ----------
+async function showNewSearch(lane = "buyers") {
+  markNav("new");
+  const o = await api(`/api/search-options?lane=${lane}`);
+  const checks = (name, values, label, labels = {}) => h("fieldset", { class: "f-field" },
+    h("legend", {}, label),
+    h("div", { class: "chips" }, values.map((v) => h("label", { class: "chip" },
+      h("input", { type: "checkbox", name, value: v, checked: true }), labels[v] || nice(v)))));
+  const radios = (name, values, pick, label, labels = {}) => h("fieldset", { class: "f-field" },
+    h("legend", {}, label),
+    h("div", { class: "chips" }, values.map((v) => h("label", { class: "chip" },
+      h("input", { type: "radio", name, value: v, checked: String(v) === String(pick) }), labels[v] || String(v)))));
+  const cost = h("span", { class: "cost" }, "");
+  const err = h("p", { class: "warn-text", role: "alert" });
+  const form = h("form", { class: "search-form", novalidate: true },
+    radios("lane", Object.keys(LANE_NAMES), lane, "Looking for", LANE_NAMES),
+    h("div", { class: "f-field" }, h("label", { for: "f-name" }, "Search name"),
+      h("input", { class: "field", id: "f-name", name: "name", placeholder: `${LANE_NAMES[lane]}, ${o.region}, today` })),
+    radios("region", o.regions, o.region, "Where"),
+    checks("account_types", o.account_types, "Account types"),
+    checks("signals", o.signals, "Signals that show they need you now", SIGNAL_NAMES),
+    h("div", { class: "f-field" }, h("label", { for: "f-extra" }, "Extra words (optional)"),
+      h("input", { class: "field", id: "f-extra", name: "extra_words", placeholder: "for example: robotics, Europe, video" }),
+      h("small", {}, "Added to every search, so only stories that mention them are found.")),
+    checks("roles", o.roles, "People to reach", ROLE_NAMES),
+    radios("target", o.targets, 10, "How many accounts"),
+    h("div", { class: "f-field" }, h("label", { for: "f-known" }, "Companies you already know (optional)"),
+      h("textarea", { class: "field", id: "f-known", name: "known_companies", rows: 3, placeholder: "Lambda, lambda.ai\nCrusoe, crusoe.ai" }),
+      h("small", {}, "One per line: name, domain. They are checked like every other account.")),
+    h("div", { class: "f-run" }, h("button", { class: "btn primary", type: "submit" }, "Run search"), cost),
+    err);
+  const read = () => {
+    const fd = new FormData(form);
+    return { lane: fd.get("lane"), name: fd.get("name") || "", region: fd.get("region"),
+      account_types: fd.getAll("account_types"), signals: fd.getAll("signals"), roles: fd.getAll("roles"),
+      extra_words: fd.get("extra_words") || "", target: Number(fd.get("target")), known_companies: fd.get("known_companies") || "" };
+  };
+  const estimate = async () => {
+    try {
+      const r = await api("/api/searches/estimate", { method: "POST", body: read() });
+      cost.textContent = `Uses about ${r.searches} web searches. Nothing is spent until you click Run search.`;
+      err.textContent = "";
+    } catch (e) { cost.textContent = ""; err.textContent = e.message; }
+  };
+  form.addEventListener("change", (ev) => {
+    if (ev.target.name === "lane") { showNewSearch(ev.target.value); return; }
+    estimate();
+  });
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = form.querySelector("button[type=submit]");
+    btn.disabled = true;
+    try {
+      const r = await api("/api/searches", { method: "POST", body: read() });
+      toast(`Search started: ${r.name}`);
+      await loadSearches();
+      location.hash = `#/starting/${r.job}`;
+    } catch (e) { err.textContent = e.message; btn.disabled = false; }
+  });
+  view().replaceChildren(h("div", { class: "page" }, h("h1", {}, "New search"),
+    h("p", { class: "lede" }, "Say who you are looking for. The system finds companies with a recent reason to talk (funding, compute deals, GPU hiring), checks every fact against its source, finds the people to reach, ranks the accounts and drafts the outreach. Nothing is sent."),
+    form));
+  estimate();
+}
+
+async function showStarting(job) {
+  markNav(`job-${job}`);
+  const page = h("div", { class: "page" }, h("h1", {}, "Starting the search"),
+    h("p", { class: "lede" }, "Setting up the run. The results page opens on its own in a moment."));
+  const log = h("pre", { class: "log" }, "");
+  page.append(log);
+  view().replaceChildren(page);
+  const poll = async () => {
+    if (location.hash !== `#/starting/${job}`) return;
+    const j = await api(`/api/searches/job/${job}`);
+    if (j.run_id) { await loadSearches(); location.hash = `#/search/${j.run_id}`; return; }
+    log.textContent = j.log || "";
+    if (j.state !== "running") { page.querySelector(".lede").textContent = "The search stopped before it started. The log below says why."; return; }
+    setTimeout(poll, 1500);
+  };
+  poll();
+}
+
+// ---------- a search and its accounts ----------
+function progressStrip(s) {
+  const at = STAGES.findIndex(([k]) => k === s.stage);
+  const done = s.stage === "done" || (at < 0 && s.ranked > 0);
+  return h("ol", { class: "progress", "aria-label": "Progress" }, STAGES.map(([k, label], i) => {
+    const st = done || i < at ? "done" : i === at ? (s.state === "running" ? "now" : "stuck") : "";
+    return h("li", { class: st }, label);
+  }));
+}
+
+async function showSearch(runId, accountId) {
+  markNav(`search-${runId}`);
+  let s = await api(`/api/searches/${runId}`);
+  const [rows, review] = await Promise.all([api(`/api/runs/${runId}/accounts`), api(`/api/runs/${runId}/review`)]);
+  const lane = s.lane;
+  const counts = h("p", {}, `${s.ranked} ranked of ${s.found} found, ${s.checked} passed every check`);
+  const strip = h("div", {}, progressStrip(s));
+  const status = h("div", {});
+  const drawStatus = () => {
+    status.replaceChildren(
+      s.state === "running" ? h("p", { class: "note live" }, "Running: results appear here as each step finishes.") : "",
+      s.state === "stopped" && s.stage !== "done" ? h("div", { class: "stopped" },
+        h("p", { class: "warn-text" }, "This search stopped before it finished. Nothing found is lost."),
+        s.log ? h("pre", { class: "log" }, s.log) : "",
+        h("button", { class: "btn", onclick: async () => {
+          try { await api("/api/jobs", { method: "POST", body: { action: "resume", run_id: runId } }); toast("Continuing the search."); showSearch(runId, accountId); }
+          catch (e) { toast(e.message); }
+        } }, "Continue")) : "");
+  };
+  drawStatus();
   const list = h("div", { class: "list" },
     h("div", { class: "list-head" },
-      h("div", {}, h("h1", {}, LANE_NAMES[lane]),
-        h("p", {}, `${rows.length} ranked of ${run.funnel["Accounts found"]} found`))),
-    rows.map((r) => h("a", { class: `row${r.id === accountId ? " on" : ""}`, href: `#/lane/${lane}/${r.id}` },
+      h("div", {}, h("h1", {}, s.name),
+        h("p", { class: "s-sub" }, [LANE_NAMES[lane], s.region, new Date(s.started_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })].join(", ")),
+        counts, strip, status)),
+    rows.map((r) => h("a", { class: `row${r.id === accountId ? " on" : ""}`, href: `#/search/${runId}/${r.id}` },
       h("span", { class: "rank" }, r.rank),
       h("div", {},
         h("div", { class: "row-name" }, r.name),
@@ -87,11 +239,28 @@ async function showLane(lane, accountId) {
   const detail = h("div", { class: "detail" });
   view().replaceChildren(h("div", { class: "split" }, list, detail));
   const target = accountId || rows[0]?.id;
-  if (target) await renderAccount(detail, target, lane);
-  else detail.append(h("div", { class: "empty" }, "No ranked accounts in this run."));
+  if (target) await renderAccount(detail, target, runId);
+  else detail.append(h("div", { class: "empty" }, s.state === "running"
+    ? "Accounts appear here once they are found, checked and ranked. A search of 10 takes about 5 to 15 minutes."
+    : "No ranked accounts in this search."));
+  if (s.state === "running") {
+    clearTimeout(showSearch.timer);
+    const here = location.hash;
+    const poll = async () => {
+      if (location.hash !== here) return;
+      const next = await api(`/api/searches/${runId}`);
+      const changed = next.ranked !== s.ranked || next.state !== s.state || next.drafted !== s.drafted;
+      s = next;
+      strip.replaceChildren(progressStrip(s));
+      counts.textContent = `${s.ranked} ranked of ${s.found} found, ${s.checked} passed every check`;
+      if (changed) { await loadSearches(); showSearch(runId, accountId); return; }
+      showSearch.timer = setTimeout(poll, 3000);
+    };
+    showSearch.timer = setTimeout(poll, 3000);
+  }
 }
 
-async function renderAccount(box, id, lane) {
+async function renderAccount(box, id, runId) {
   const a = await api(`/api/accounts/${id}`);
   const seq = a.people.flatMap((p) => p.messages.filter((m) => m.kind === "sequence"));
   const pending = seq.filter((m) => !m.sent && !m.cancelled);
@@ -102,7 +271,8 @@ async function renderAccount(box, id, lane) {
     onclick: async () => {
       await api(`/api/accounts/${id}/approve`, { method: "POST", body: { approved: !approved } });
       toast(approved ? "Approval removed." : "Sequence approved. It sends when you run follow-ups.");
-      await refreshLane(lane, id);
+      await loadSearches();
+      await showSearch(runId, id);
     } }, pending.length === 0 ? "No unsent steps" : approved ? "Remove approval" : "Approve sequence");
 
   const parts = Object.entries(a.breakdown || {});
@@ -120,7 +290,7 @@ async function renderAccount(box, id, lane) {
         parts.map(([, v]) => h("span", { style: `flex:${Math.max(v / total, 0.02)}` }))),
       h("div", { class: "score-legend" }, parts.map(([k, v]) => h("span", {}, `${k} `, h("b", {}, v.toFixed(2)))))) : "",
     h("section", {}, h("h2", {}, "Why now"), signalsBlock(a)),
-    h("section", {}, h("h2", {}, "People and their sequence"), peopleBlock(a, lane)),
+    h("section", {}, h("h2", {}, "People and their sequence"), peopleBlock(a)),
     a.events.some((e) => e.type.endsWith("dropped")) ? h("section", {}, h("h2", {}, "Dropped by the claims check"),
       h("ul", {}, a.events.filter((e) => e.type.endsWith("dropped")).map((e) =>
         h("li", { class: "warn-text" }, `${e.payload.contact || "answer"}: ${(e.payload.claims || []).join("; ")}`)))) : "",
@@ -137,7 +307,7 @@ function signalsBlock(a) {
     h("div", { class: "source" }, e.date ? `${e.date}, ` : "date not found, ", link(e.source_url))));
 }
 
-function peopleBlock(a, lane) {
+function peopleBlock(a) {
   if (!a.people.length) return h("p", { class: "note" }, "No named person found.");
   const pick = state.person[a.id] && a.people.find((p) => p.id === state.person[a.id]) ? state.person[a.id] : a.people[0].id;
   const box = h("div", {});
@@ -153,14 +323,14 @@ function peopleBlock(a, lane) {
         !p.title_current && h("span", { class: "tag warn" }, "check title"),
         p.email ? h("span", { class: "tag" }, p.email) : h("span", { class: "tag" }, "no email found"),
         p.linkedin_url && link(p.linkedin_url, "LinkedIn profile")),
-      p.messages.length ? h("div", { class: "timeline" }, p.messages.map((m) => stepBlock(m, a, lane)))
+      p.messages.length ? h("div", { class: "timeline" }, p.messages.map((m) => stepBlock(m)))
         : h("p", { class: "note" }, "No drafts for this person (the claims check may have dropped them)."));
   };
   draw(pick);
   return box;
 }
 
-function stepBlock(m, a, lane) {
+function stepBlock(m) {
   const cls = m.kind === "reply" ? "reply" : m.sent ? "sent" : m.approved ? "ok" : "";
   const state_ = m.sent ? "sent" : m.cancelled ? "stopped" : m.approved ? "approved" : "draft";
   const card = h("div", { class: "step-card" });
@@ -211,16 +381,11 @@ function linkify(text) {
   return parts.map((p) => (/^https?:\/\//.test(p) ? link(p) : p));
 }
 
-async function refreshLane(lane, id) {
-  await loadLanes();
-  await showLane(lane, id);
-}
-
 // ---------- replies ----------
 async function showReplies() {
   markNav("replies");
   const all = [];
-  for (const l of state.lanes) {
+  for (const l of state.searches) {
     for (const r of await api(`/api/runs/${l.run_id}/replies`)) all.push({ ...r, lane: l.lane, run_id: l.run_id });
   }
   const page = h("div", { class: "page" }, h("h1", {}, "Replies"),
@@ -240,7 +405,7 @@ function replyBlock(r) {
       h("div", { class: "row-meta" }, h("span", { class: `tag ${r.kind}` }, KIND[r.kind] || r.kind),
         h("span", { class: "tag" }, LANE_NAMES[r.lane]), r.booked && h("span", { class: "tag meeting-booked" }, "meeting booked")),
       h("p", { class: "note" }, r.summary),
-      h("a", { href: `#/lane/${r.lane}/${r.account_id}` }, "Open account")),
+      h("a", { href: `#/search/${r.run_id}/${r.account_id}` }, "Open account")),
     h("div", {},
       r.their_text ? h("blockquote", {}, r.their_text) : null,
       d ? [h("h3", { style: "margin:16px 0 6px" }, "Your answer"), body,
@@ -259,7 +424,7 @@ function replyBlock(r) {
         d?.sent ? h("span", { class: "tag contacted" }, "answer sent") : null,
         !r.booked ? h("button", { class: "btn", onclick: async () => {
           await api(`/api/runs/${r.run_id}/booked`, { method: "POST", body: { account: r.account } });
-          toast("Meeting marked as booked."); await loadLanes(); showReplies();
+          toast("Meeting marked as booked."); await loadSearches(); showReplies();
         } }, "Mark meeting booked") : null)));
 }
 
@@ -291,8 +456,8 @@ async function showRuns() {
   const laneSel = h("select", { class: "field", "aria-label": "Lane" },
     Object.entries(LANE_NAMES).map(([k, v]) => h("option", { value: k }, v)));
   const target = h("input", { class: "field", type: "number", min: 1, max: 50, value: 15, "aria-label": "How many accounts to rank" });
-  const runSel = () => h("select", { class: "field", "aria-label": "Run" },
-    state.lanes.map((l) => h("option", { value: l.run_id }, `${LANE_NAMES[l.lane]} (run ${l.run_id})`)));
+  const runSel = () => h("select", { class: "field", "aria-label": "Search" },
+    state.searches.map((l) => h("option", { value: l.run_id }, `${l.name} (${l.run_id})`)));
   const resumeSel = runSel(), followSel = runSel();
   const start = async (body) => {
     try { const j = await api("/api/jobs", { method: "POST", body }); toast(`Started: bdagent ${j.args.join(" ")}`); drawJobs(); }
@@ -309,11 +474,11 @@ async function showRuns() {
       h("div", { class: "job-box" }, h("h2", {}, "Continue a run"),
         h("p", {}, "After a stop (out of searches, a busy LLM), carry on from where it stopped. Nothing found is lost."),
         h("div", { class: "inline" }, resumeSel),
-        h("button", { class: "btn", disabled: !state.lanes.length, onclick: () => start({ action: "resume", run_id: resumeSel.value }) }, "Continue")),
+        h("button", { class: "btn", disabled: !state.searches.length, onclick: () => start({ action: "resume", run_id: resumeSel.value }) }, "Continue")),
       h("div", { class: "job-box" }, h("h2", {}, "Send what is due"),
         h("p", {}, "Checks replies, sorts them, drafts answers, then sends approved steps that are due. Safe mode only."),
         h("div", { class: "inline" }, followSel),
-        h("button", { class: "btn", disabled: !state.lanes.length, onclick: () => start({ action: "followup", run_id: followSel.value }) }, "Run follow-ups"))),
+        h("button", { class: "btn", disabled: !state.searches.length, onclick: () => start({ action: "followup", run_id: followSel.value }) }, "Run follow-ups"))),
     h("h2", { style: "margin:34px 0 6px" }, "Jobs started from this screen"), jobsBox);
   view().replaceChildren(page);
   const drawJobs = async () => {
@@ -325,7 +490,7 @@ async function showRuns() {
     clearTimeout(showRuns.timer);
     if (jobs.some((j) => j.state === "running") && location.hash === "#/runs") {
       showRuns.timer = setTimeout(async () => { await drawJobs(); }, 3000);
-    } else if (jobs.length) { loadLanes(); }
+    } else if (jobs.length) { loadSearches(); }
   };
   drawJobs();
 }
@@ -334,16 +499,31 @@ async function showRuns() {
 async function route() {
   const parts = location.hash.replace(/^#\/?/, "").split("/");
   try {
-    if (parts[0] === "lane" && parts[1]) await showLane(parts[1], parts[2]);
+    if (parts[0] === "new") await showNewSearch();
+    else if (parts[0] === "starting" && parts[1]) await showStarting(parts[1]);
+    else if (parts[0] === "search" && parts[1]) await showSearch(parts[1], parts[2]);
+    else if (parts[0] === "lane" && parts[1]) {
+      const s = state.searches.find((x) => x.lane === parts[1]);
+      location.hash = s ? `#/search/${s.run_id}${parts[2] ? `/${parts[2]}` : ""}` : "#/new";
+    }
     else if (parts[0] === "replies") await showReplies();
     else if (parts[0] === "funnel") await showFunnel();
     else if (parts[0] === "runs") await showRuns();
-    else if (state.lanes.length) location.hash = `#/lane/${state.lanes[0].lane}`;
-    else await showRuns();
+    else location.hash = "#/new";
   } catch (e) {
     view().replaceChildren(h("div", { class: "empty" }, `Something went wrong: ${e.message}`));
   }
 }
 
-window.addEventListener("hashchange", route);
-loadLanes().then(route);
+async function start() {
+  const me = await api("/api/me");
+  if (!me.signed_in) { showSignin(); return; }
+  document.getElementById("signin").hidden = true;
+  document.getElementById("shell").hidden = false;
+  await loadSearches();
+  loadReplyCount();
+  route();
+}
+
+window.addEventListener("hashchange", () => { if (!document.getElementById("shell").hidden) route(); });
+start();

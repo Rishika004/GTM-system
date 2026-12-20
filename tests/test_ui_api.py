@@ -15,7 +15,7 @@ NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
 
 @pytest.fixture
 def env(tmp_path):
-    s = Settings(_env_file=None, db_path=str(tmp_path / "t.db"))
+    s = Settings(_env_file=None, db_path=str(tmp_path / "t.db"), ui_password="pw")
     st = Store(s.db_path)
     old = st.create_run("curiosity-investors-v1-superseded", "US")
     run = st.create_run("curiosity-buyers", "United States")
@@ -42,7 +42,9 @@ def env(tmp_path):
     (brief / "01-gimlet-labs.md").write_text("# 1. Gimlet Labs\n\n## Why now\n\n- funding", encoding="utf-8")
     jobs = []
     app = create_app(s, out_dir=tmp_path / "output", launch=lambda args, log: jobs.append(args) or 4242)
-    return TestClient(app), st, run, old, jobs
+    client = TestClient(app)
+    assert client.post("/api/login", json={"password": "pw"}).status_code == 200
+    return client, st, run, old, jobs
 
 
 def test_page_and_lanes_show_only_current_lane_runs(env):
@@ -130,3 +132,58 @@ def test_excel_download(env):
     client, *_ = env
     r = client.get("/api/excel")
     assert r.status_code == 200 and r.content[:2] == b"PK"
+
+
+FORM = {"lane": "buyers", "name": "", "region": "India", "account_types": ["neocloud"], "signals": ["funding"],
+        "roles": ["economic"], "extra_words": "", "target": "10", "known_companies": "Lambda, lambda.ai"}
+
+
+def test_searches_list_current_runs_by_lane_with_progress(env):
+    client, st, run, old, _ = env
+    st.set_counter(run.id, "stage", "draft")
+    rows = client.get("/api/searches").json()["searches"]
+    assert [r["run_id"] for r in rows] == [run.id]  # the superseded run is not a search
+    r = rows[0]
+    assert r["lane"] == "buyers" and r["name"] == "Buyers, United States" and r["stage"] == "draft"
+    assert (r["found"], r["checked"], r["ranked"]) == (2, 1, 1)
+    d = client.get(f"/api/searches/{run.id}").json()
+    assert d["run_id"] == run.id and d["search"] is None
+    assert client.get(f"/api/searches/{old.id}").status_code == 404
+
+
+def test_search_options_come_from_the_profile(env):
+    client = env[0]
+    o = client.get("/api/search-options?lane=partners").json()
+    assert o["lane"] == "partners" and o["account_types"] and o["targets"] == [5, 10, 15, 25]
+    assert client.get("/api/search-options?lane=x").status_code == 400
+
+
+def test_estimate_and_start_a_search(env, tmp_path):
+    import json
+
+    client, st, _, _, jobs = env
+    assert client.post("/api/searches/estimate", json=FORM).json()["searches"] > 0
+    r = client.post("/api/searches", json=FORM)
+    assert r.status_code == 200, r.text
+    jid, name = r.json()["job"], r.json()["name"]
+    assert name.startswith("Buyers, India, ")
+    assert jobs[-1][:2] == ["accounts", "--search"]
+    saved = json.loads(open(jobs[-1][2], encoding="utf-8").read())
+    assert saved["job"] == jid and saved["target"] == 10 and saved["region"] == "India"
+    starting = client.get("/api/searches").json()["starting"]
+    assert [s["job"] for s in starting] == [jid]
+    assert client.get(f"/api/searches/job/{jid}").json()["run_id"] is None
+    run = st.create_run("gtm-buyers", "India")
+    st.set_counter(run.id, "search", saved)
+    assert client.get(f"/api/searches/job/{jid}").json()["run_id"] == run.id
+    assert client.get("/api/searches").json()["starting"] == []
+    assert client.get("/api/searches").json()["searches"][0]["name"] == name
+
+
+@pytest.mark.parametrize("change,word", [({"signals": []}, "signal"), ({"region": "Mars"}, "United States"),
+                                         ({"known_companies": "just a name"}, "name, domain"),
+                                         ({"target": "7"}, "5, 10, 15 or 25")])
+def test_a_bad_form_is_refused_and_nothing_starts(env, change, word):
+    client, _, _, _, jobs = env
+    r = client.post("/api/searches", json={**FORM, **change})
+    assert r.status_code == 400 and word in r.json()["error"] and jobs == []

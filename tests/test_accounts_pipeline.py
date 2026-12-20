@@ -176,3 +176,29 @@ def test_sheet_has_one_tab_per_lane(store):
     assert gc.tabs[:3] == ["Buyers", "Investors", "Partners"]
     assert gc.tabs[3:] == ["Funnel", "Evidence", "Needs review", "Rejected", "Drafts"]
     assert gc.sheet.tabs[0].values[0] == ACCOUNT_COLUMNS and url.endswith("sid")
+
+
+def test_a_search_from_the_form_is_saved_and_resumed_with_its_own_settings(store, fake_llm, fake_client, tmp_path):
+    from bdagent.search_form import SearchForm
+
+    fake_client.payload = _serper
+    _cache(store)
+    form = SearchForm(lane="buyers", name="Labs", region="India", account_types=["neocloud", "ai lab"],
+                      signals=["funding"], roles=["economic"], target=5, known_companies="Lambda, lambda.ai",
+                      job="j9")
+    run = run_accounts("buyers", 5, _settings(), Config(), search=form, today=TODAY, llm=_Answers(fake_llm).llm,
+                       client=fake_client, store=store, out_dir=str(tmp_path), echo=lambda *a: None)
+    saved = store.get_run(run.id)
+    assert saved.city == "India" and saved.counters["search"]["job"] == "j9"
+    assert saved.counters["stage"] == "done"
+    assert any(b.name == "Lambda" for b in store.businesses(run.id))  # known companies are seeds
+    seen = []
+    import bdagent.accounts.pipeline as ap
+    real = ap.read_all
+    ap.read_all = lambda run, lane, *a, **k: seen.append(lane) or real(run, lane, *a, **k)
+    try:
+        run_accounts("buyers", 5, Settings(_env_file=None), Config(), resume=run.id, offline=True, store=store,
+                     client=fake_client, llm=_Answers(fake_llm).llm, out_dir=str(tmp_path), echo=lambda *a: None)
+    finally:
+        ap.read_all = real
+    assert seen and seen[0].gl == "in" and list(seen[0].roles) == ["economic"]
