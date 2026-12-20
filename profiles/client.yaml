@@ -1,3 +1,7 @@
+# The client this GTM System works for, and what a brief or draft may say about it.
+# To run the system for another company, change name, short_name, source and facts.
+name: Curiosity AI
+short_name: Curiosity
 # What a brief or draft may say about Curiosity AI. Copied from https://www.curiosityai.co/ on 16 Dec 2026.
 # Nothing else about Curiosity may be claimed (no prices, customers or dates beyond these).
 source: https://www.curiosityai.co/

@@ -159,7 +159,9 @@ DRAFT_COLUMNS = ["Lane", "Account", "Person", "Channel", "Subject", "Body", "App
 
 
 def _lane(run) -> str:
-    return run.industry.removeprefix("curiosity-")
+    from .lanes import lane_of
+
+    return lane_of(run.industry) or run.industry
 
 
 def _account_person(c) -> str:
@@ -268,7 +270,7 @@ def publish_accounts_sheet(runs, store, settings, *, gc=None) -> str:
     """One Google Sheet for the demo: a tab per lane, then Evidence, Needs review, Rejected and Drafts."""
     gc = gc or _client(settings)
     sh = gc.open_by_key(settings.google_sheet_id) if settings.google_sheet_id else \
-        gc.create(f"Curiosity AI GTM — accounts — {date.today().isoformat()}")
+        gc.create(f"GTM System — accounts — {date.today().isoformat()}")
     existing = {ws.title: ws for ws in sh.worksheets()}
     for i, (name, header, rows) in enumerate(_account_tabs(runs, store)):
         values = [header] + rows

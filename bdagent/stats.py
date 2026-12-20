@@ -27,7 +27,9 @@ def compute_stats(run, store, checks: list | None, prices: dict | None = None) -
     out = {"run_minutes": round(seconds / 60, 1), "cost_usd": round(cost, 2), "candidates": len(biz), **by,
            "top50": len(ranked), "right_first_time": None, "fixed": None, "removed": by["rejected"],
            "sent_by_channel": sent, "replies": replies}
-    if run.industry.startswith("curiosity-"):
+    from .lanes import lane_of
+
+    if lane_of(run.industry):
         from .funnel import funnel
 
         out["funnel"] = funnel(run, store)

@@ -1,6 +1,6 @@
 """First-touch drafts per person: an email and a LinkedIn invite, from the sender as herself.
 
-Every number and name in a draft must come from the account's checked facts or from Curiosity's
+Every number and name in a draft must come from the account's checked facts or from the client's
 allowed facts. A draft that claims more is redrafted once, then dropped (and the drop is logged).
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from ..db import new_id
-from ..lanes import Lane
+from ..lanes import Lane, load_client
 from ..models import Business, Contact, Event, Evidence, Message
 from ..outreach_text import OPT_OUT
 from ..parallel import run_parallel
@@ -32,19 +32,27 @@ COMMON = {"i", "hi", "hello", "dear", "hey", "best", "thanks", "thank", "regards
 WE_WORDS = re.compile(r"\b(we|We|our|Our|us|ours|Ours|we're|We're|we've|We've)\b")
 PRICE = re.compile(r"\$\s?\d[\d,]*(?:\.\d+)?\s*(?:[MBK]\b|million|billion)?[^.\n]{0,12}?\b(?:per|/|an|a)\s*[A-Za-z-]+", re.I)
 STOP_AFTER_NUMBER = {"to", "in", "of", "and", "the", "a", "an", "on", "or", "for", "by", "at", "from", "with"}
-INSIDER = re.compile(r"\b(I work (at|for) Curiosity|we at Curiosity|our (clusters|gpus|capacity|factories|team|sites)"
-                     r"|my team at Curiosity|I'm (from|with) Curiosity|I am (from|with) Curiosity)\b", re.I)
+OUR_THINGS = r"our (clusters|gpus|capacity|factories|team|sites)"
 
-SYSTEM = f"""You write a short first message from {{sender}}, a business-development associate writing as
-herself, introducing Curiosity AI to one person. Curiosity is always "Curiosity AI" or "they" (third person):
-never "we", "our" or "I work at Curiosity".
+
+def speaks_as_staff(text: str, short: str) -> bool:
+    """True when a message talks as the client's own staff instead of about the client."""
+    s = re.escape(short)
+    return bool(re.search(rf"\b(I work (at|for) {s}|we at {s}|{OUR_THINGS}|my team at {s}|I'm (from|with) {s}"
+                          rf"|I am (from|with) {s})\b", text, re.I))
+
+
+def system_prompt(sender: str, name: str, short: str) -> str:
+    return f"""You write a short first message from {sender}, a business-development associate writing as
+herself, introducing {name} to one person. {short} is always "{name}" or "they" (third person):
+never "we", "our" or "I work at {short}".
 Rules:
-- Use ONLY the facts given about the account and the facts given about Curiosity AI. No other numbers, prices,
+- Use ONLY the facts given about the account and the facts given about {name}. No other numbers, prices,
   customers, partners or dates. If a fact is not given, leave it out.
 - email_body: plain text, at most {MAX_EMAIL_WORDS} words, no links, start with "Hi <first name>,", mention one
-  checked fact about their company, one Curiosity fact that matters for their role, then ask for a short call.
+  checked fact about their company, one {short} fact that matters for their role, then ask for a short call.
   Sign off with the sender's first name. Do not add an opt-out line (it is added for you).
-- Never tell the recipient what they focus on or care about; say only what Curiosity AI offers.
+- Never tell the recipient what they focus on or care about; say only what {name} offers.
 - subject: under 8 words, no clickbait.
 - linkedin_note: at most {MAX_NOTE_CHARS} characters, same rules."""
 
@@ -97,15 +105,16 @@ def unsupported_claims(text: str, facts: list[Evidence], allowed: list[str]) -> 
             continue  # "Great", "Curious": capitalised only because a sentence starts; names like OpenAI still count
         bad.append(w)
     for m in WE_WORDS.finditer(text):
-        bad.append(f'"{m.group()}" (write as yourself; Curiosity AI in the third person)')
+        bad.append(f'"{m.group()}" (write as yourself; the client in the third person)')
     return list(dict.fromkeys(bad))
 
 
 def _problems(d: Draft, facts, allowed) -> list[str]:
     text = f"{d.subject}\n{d.email_body}\n{d.linkedin_note}"
     out = unsupported_claims(text, facts, allowed)
-    if INSIDER.search(text):
-        out.append("speaks as Curiosity staff (write as yourself, Curiosity in the third person)")
+    org = load_client()
+    if speaks_as_staff(text, org.short_name):
+        out.append(f"speaks as {org.short_name} staff (write as yourself, {org.short_name} in the third person)")
     if len(d.email_body.split()) > MAX_EMAIL_WORDS:
         out.append(f"email over {MAX_EMAIL_WORDS} words")
     if len(d.linkedin_note) > MAX_NOTE_CHARS:
@@ -118,16 +127,17 @@ def _problems(d: Draft, facts, allowed) -> list[str]:
 def _prompt(b: Business, c: Contact, facts, lane: Lane, allowed, settings) -> str:
     checked = [f"- {e.field}: {e.value} (\"{e.quote}\")" for e in facts if e.verified and e.field != "person"]
     return (f"Sender: {settings.sender_name}\nRecipient: {c.name}, {c.title or ''} at {b.name} "
-            f"(role: {c.role_key}). What to offer this person (Curiosity's pitch, not their own goal): "
+            f"(role: {c.role_key}). What to offer this person (the client's pitch, not their own goal): "
             f"{lane.angle.get(c.role_key or '', '')}\n"
             f"Checked facts about {b.name}:\n" + ("\n".join(checked) or "- (none)") +
-            "\nFacts about Curiosity AI you may use:\n" + "\n".join(f"- {a}" for a in allowed))
+            f"\nFacts about {load_client().name} you may use:\n" + "\n".join(f"- {a}" for a in allowed))
 
 
 def draft_account(b: Business, facts: list[Evidence], contacts: list[Contact], lane: Lane, allowed: list[str],
                   settings, llm, *, store=None) -> list[Message]:
     msgs: list[Message] = []
-    system = SYSTEM.replace("{sender}", settings.sender_name)
+    org = load_client()
+    system = system_prompt(settings.sender_name, org.name, org.short_name)
     for c in contacts:
         names = [b.name, c.name, c.title or "", settings.sender_name, *lane.angle.values()]
         ok_texts = [*allowed, *names]

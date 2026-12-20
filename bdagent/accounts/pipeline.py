@@ -9,7 +9,7 @@ import httpx
 
 from ..cache import CachedLLM
 from ..db import Store
-from ..lanes import load_lane
+from ..lanes import RUN_PREFIX, lane_of, load_lane
 from ..llm import get_llm
 from ..pipeline import RECOVERABLE, StageError, _failing_business, _url_of
 from ..sources.search import QuotaError
@@ -30,10 +30,10 @@ def run_accounts(lane_name: str, target: int, settings, config, *, seeds_path: s
     store = store or Store(settings.db_path)
     if resume:
         run = store.get_run(resume)
-        lane_name = run.industry.removeprefix("curiosity-")
+        lane_name = lane_of(run.industry) or lane_name
     lane = load_lane(lane_name)
     if not resume:
-        run = store.create_run(f"curiosity-{lane.name}", lane.region)
+        run = store.create_run(f"{RUN_PREFIX}{lane.name}", lane.region)
         store.set_counter(run.id, "today", (today or date.today()).isoformat())
         echo(f"Run {run.id} started ({lane.name}). If anything stops it: bdagent accounts --resume {run.id}")
     run_today = date.fromisoformat(store.get_run(run.id).counters.get("today") or date.today().isoformat())

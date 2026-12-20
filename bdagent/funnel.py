@@ -1,6 +1,8 @@
 """From found accounts to booked meetings, counted by account (not by message), per lane."""
 from __future__ import annotations
 
+from .lanes import lane_of
+
 STAGES = ["Accounts found", "Passed every check", "Ranked", "Drafted", "Approved", "Contacted", "Replied",
           "Interested", "Meetings booked"]
 FUNNEL_COLUMNS = ["Lane", *STAGES, "Reply rate", "Meeting rate"]
@@ -42,6 +44,6 @@ def funnel_rows(runs, store) -> list[list[str]]:
     rows = []
     for r in runs:
         f = funnel(r, store)
-        rows.append([r.industry.removeprefix("curiosity-"), *(str(f[s]) for s in STAGES),
+        rows.append([lane_of(r.industry) or r.industry, *(str(f[s]) for s in STAGES),
                      _rate(f["Replied"], f["Contacted"]), _rate(f["Meetings booked"], f["Contacted"])])
     return rows

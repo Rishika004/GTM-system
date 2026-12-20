@@ -17,8 +17,8 @@ def test_buyers_and_investors_search_the_us_partners_india():
 
 
 def test_bad_profile_names_its_file(tmp_path):
-    (tmp_path / "curiosity-buyers.yaml").write_text("name: buyers\nweights: {a: 2}\n")
-    with pytest.raises(ValueError, match="curiosity-buyers.yaml"):
+    (tmp_path / "buyers.yaml").write_text("name: buyers\nweights: {a: 2}\n")
+    with pytest.raises(ValueError, match="buyers.yaml"):
         load_lane("buyers", str(tmp_path))
 
 

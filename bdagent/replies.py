@@ -11,7 +11,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from .accounts.draft import INSIDER, unsupported_claims
+from .accounts.draft import speaks_as_staff, unsupported_claims
+from .lanes import load_client
 from .db import new_id
 from .models import Event, Message
 
@@ -24,8 +25,12 @@ interested (wants a call or details), question (asks something before deciding),
 else), not_now (maybe later), not_interested (no, or asks to stop), out_of_office (an automatic away message).
 summary: one short sentence on what they said."""
 
+def answer_prompt(sender: str, name: str, short: str) -> str:
+    return ANSWER_SYSTEM.format(sender=sender, name=name, short=short)
+
+
 ANSWER_SYSTEM = """You write a short answer from {sender}, a business-development associate writing as herself
-about Curiosity AI (always "Curiosity AI" or "they", never "we" or "our"). At most 80 words, plain text, start
+about {name} (always "{name}" or "they", never "we" or "our"). At most 80 words, plain text, start
 with "Hi <first name>,", sign with the sender's first name. Use ONLY the facts given; if they ask something the
 facts do not answer, say she will find out. No links (a booking link is added for you when needed).
 - interested: thank them and suggest they pick a time.
@@ -76,19 +81,20 @@ def sort_replies(run, store, settings, llm, *, now: datetime | None = None) -> d
 
 
 def _answer(b, original: Message, their_text: str, kind: str, store, settings, llm, allowed, now) -> None:
+    org = load_client()
     contact = next((c for c in store.contacts(b.id) if c.id == original.contact_id), None)
     facts = store.evidence(b.id)
     checked = [f"- {f.value} (\"{f.quote}\")" for f in facts if f.verified and f.field != "person"]
     prompt = (f"Kind: {kind}\nRecipient: {contact.name if contact else ''} at {b.name}\nTheir reply:\n{their_text}\n"
               f"Checked facts about {b.name}:\n" + ("\n".join(checked) or "- (none)") +
-              "\nFacts about Curiosity AI you may use:\n" + "\n".join(f"- {a}" for a in allowed))
-    system = ANSWER_SYSTEM.replace("{sender}", settings.sender_name)
+              f"\nFacts about {org.name} you may use:\n" + "\n".join(f"- {a}" for a in allowed))
+    system = answer_prompt(settings.sender_name, org.name, org.short_name)
     ok = [*allowed, b.name, settings.sender_name, their_text, *(c.name for c in store.contacts(b.id))]
 
     def problems(d: ReplyDraft) -> list[str]:
         out = unsupported_claims(d.body, facts, ok)
-        if INSIDER.search(d.body):
-            out.append("speaks as Curiosity staff")
+        if speaks_as_staff(d.body, org.short_name):
+            out.append(f"speaks as {org.short_name} staff")
         return out
 
     d = llm.json(system, prompt, ReplyDraft)

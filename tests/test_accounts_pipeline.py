@@ -74,7 +74,7 @@ def test_runs_all_stages_and_ranks_without_network(store, fake_llm, fake_client,
     assert (tmp_path / run.id / "accounts.csv").exists()
     b = store.businesses(run.id)[0]
     assert b.status == "verified" and b.rank == 1 and b.priority == "High"
-    assert run.industry == "curiosity-buyers" and run.city == "United States"
+    assert run.industry == "gtm-buyers" and run.city == "United States"
     assert (tmp_path / run.id / "briefs" / "01-together-ai.md").exists()
     assert {m.channel for m in store.messages(run.id)} == {"email", "linkedin_invite", "linkedin_dm"}
     assert sorted({m.step for m in store.messages(run.id)}) == [0, 3, 6, 10]

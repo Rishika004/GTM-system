@@ -11,7 +11,7 @@ bdagent Evidence tab.
 
 - A Clay account (free trial).
 - `seeds/buyers.csv` from this repo (columns: name, domain, note).
-- `profiles/curiosity-facts.yaml`: the only facts about Curiosity any message may use.
+- `profiles/client.yaml`: the only facts about the client any message may use.
 - Optional: an Instantly account and campaign, for step 8.
 
 ## 1. Import the accounts
@@ -73,7 +73,7 @@ site, so expect Clay to find many more.
 
 ## 6. Score and rank
 
-Add a **Formula** column `score` that follows the buyers weights in `profiles/curiosity-buyers.yaml`
+Add a **Formula** column `score` that follows the buyers weights in `profiles/buyers.yaml`
 (demand 0.30, fit 0.25, timing 0.20, contact 0.15, reach 0.10). For example, give 1 point for each part
 present (a checked signal, a US company, a signal under 1 year old, a named economic buyer, a found email)
 and weight them. Sort by `score`, highest first.
@@ -85,8 +85,8 @@ and weight them. Sort by `score`, highest first.
 ## 7. Draft the sequence
 
 Add a **Use AI** column per step (first email, day-3 bump, day-10 last email). Paste the rules from
-`bdagent/accounts/draft.py` (`SYSTEM`) and `bdagent/accounts/sequence.py` (`SYSTEM`), plus every fact from
-`profiles/curiosity-facts.yaml`, into the prompt. Pass `{{signal}}`, `{{quote}}`, the person's name and title.
+`bdagent/accounts/draft.py` (`system_prompt`) and `bdagent/accounts/sequence.py` (`SYSTEM`), plus every fact from
+`profiles/client.yaml`, into the prompt. Pass `{{signal}}`, `{{quote}}`, the person's name and title.
 
 Clay has no claims check. Add a **Use AI** column `claims_check`:
 

@@ -2,8 +2,9 @@
 
 An account-based GTM agent for an enterprise seller. It finds, checks and ranks buyers, investors and
 partners, finds two or three people per account, and writes a brief plus outreach drafts for a person to
-approve. Built first for Curiosity AI (dedicated NVIDIA Blackwell capacity delivered from India,
-https://www.curiosityai.co/).
+approve. The company it works for (the client) is set in one file, `profiles/client.yaml`: its name and
+the only facts a message may say about it, copied from its own website. Change that file and the lane
+profiles to run it for another company.
 
 The earlier shop mode (Human Archive, Repair and Servicing) was removed from this copy. It lives on
 GitHub at https://github.com/Rishika004/Human-archive-AssignmentBD.
@@ -19,8 +20,8 @@ GitHub at https://github.com/Rishika004/Human-archive-AssignmentBD.
 | partners | Indian data-centre operators and power providers | India | capacity .35, readiness .25, location .15, contact .15, reach .10 |
 
 Everything lane-specific (search queries, account types, roles, weights, the angle per role) is in
-`profiles/curiosity-<lane>.yaml`. What a draft may say about Curiosity is in
-`profiles/curiosity-facts.yaml`, copied from their site: nothing else about Curiosity can be claimed.
+`profiles/<lane>.yaml`. What a draft may say about the client is in `profiles/client.yaml`, copied from
+its site: nothing else about the client can be claimed.
 
 ### Setup
 
@@ -34,7 +35,7 @@ copy .env.example .env
 Put keys in `.env` only (it is git-ignored). Needed: `SERPER_API_KEY` (https://serper.dev) and one of
 `GEMINI_API_KEY` / `ANTHROPIC_API_KEY`. Optional: `THEIRSTACK_API_KEY` (GPU hiring signals from job
 posts; without it job boards are searched through Serper), `HUNTER_API_KEY`, and a Google service account
-for the sheet. Set `SENDER_NAME` to your own name: drafts are written from you, with Curiosity in the
+for the sheet. Set `SENDER_NAME` to your own name: drafts are written from you, with the client in the
 third person. Check the setup with `bdagent doctor`.
 
 ### Demo run
@@ -86,7 +87,7 @@ sending stays on the command line behind typed confirmation.
 5. **Rank**: the lane's weights. High priority = top five with a checked contact.
 6. **Brief and drafts**: `output/<run id>/briefs/NN-<account>.md` (who they are, why now, what to offer,
    people), and per person an email (120 words at most) and a LinkedIn note (280 characters at most).
-   Any number or name in a draft that is not in a checked fact or Curiosity's allowed facts gets one
+   Any number or name in a draft that is not in a checked fact or the client's allowed facts gets one
    redraft; if it is still there, the draft is dropped and logged.
 7. **Sequence**: per person, a day-3 email bump, a day-6 LinkedIn message and a day-10 last email, under
    the same claims check.
@@ -94,7 +95,7 @@ sending stays on the command line behind typed confirmation.
 ### From approval to booked meeting
 
 ```
-bdagent approve --run <id> --file output/curiosity-gtm.xlsx   # every row you marked "Checked by you"
+bdagent approve --run <id> --file output/gtm-system.xlsx      # every row you marked "Checked by you"
 bdagent followup --run <id>                                     # safe mode: sends to TEST_EMAIL / TEST_LINKEDIN_URL
 bdagent replies --run <id>                                      # who replied, what kind, the drafted answer
 bdagent approve --run <id> --reply <message id>                 # approve one answer, then followup sends it
@@ -130,7 +131,7 @@ hand" columns for the hand check.
 - Drafts only. Nothing is sent by `bdagent accounts`; sending stays behind the separate, safe-mode
   `followup` command and needs typed confirmation for real recipients.
 - Keys live only in `.env`. Never commit `.env`, `credentials.json` or `token.json`.
-- No claim about Curiosity beyond `profiles/curiosity-facts.yaml`.
+- No claim about the client beyond `profiles/client.yaml`.
 - `bdagent suppress <email or URL>` makes sure an address is never contacted again.
 
 ## Run the tests

@@ -10,6 +10,8 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+from ..lanes import lane_of
+
 API = "https://api.instantly.ai/api/v2/leads"
 UPLOAD_CONFIRMATION = "UPLOAD REAL LEADS TO INSTANTLY"
 INSTANTLY_COLUMNS = ["email", "first_name", "last_name", "company_name", "website", "personalization",
@@ -36,7 +38,7 @@ class InstantlyRefused(Exception):
 
 
 def instantly_rows(run, store) -> list[dict[str, str]]:
-    lane = run.industry.removeprefix("curiosity-")
+    lane = lane_of(run.industry) or run.industry
     rows = []
     for b in sorted((b for b in store.businesses(run.id) if b.rank is not None), key=lambda b: b.rank):
         msgs = [m for m in store.business_messages(b.id) if m.kind == "sequence" and m.channel == "email"]

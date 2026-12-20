@@ -42,7 +42,7 @@ def accounts(
     resume: str = typer.Option(None, help="Run id to continue after a failure"),
     offline: bool = typer.Option(False, help="Use only cached pages, searches and LLM answers"),
 ) -> None:
-    """Find, check and rank accounts for one Curiosity lane, then write briefs and drafts (nothing is sent)."""
+    """Find, check and rank accounts for one lane, then write briefs and drafts (nothing is sent)."""
     from .accounts import pipeline as ap
     from .lanes import LANES
     from .llm import ConfigError
@@ -84,7 +84,7 @@ def sheet(runs: str = typer.Option(..., help="Comma-separated run ids, one per l
 @app.command()
 def excel(
     runs: str = typer.Option(..., help="Comma-separated run ids, one per lane: ID1,ID2,ID3"),
-    out: str = typer.Option("output/curiosity-gtm.xlsx", help="Where to write the Excel file"),
+    out: str = typer.Option("output/gtm-system.xlsx", help="Where to write the Excel file"),
 ) -> None:
     """Write every lane, the funnel, evidence and drafts to one Excel file (no Google account needed)."""
     from .db import Store

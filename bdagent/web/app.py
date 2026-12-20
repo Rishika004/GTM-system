@@ -20,7 +20,7 @@ from starlette.staticfiles import StaticFiles
 
 from ..db import Store
 from ..funnel import FUNNEL_COLUMNS, funnel, funnel_rows
-from ..lanes import LANES
+from ..lanes import LANES, lane_of
 from ..models import Event
 from ..outreach_text import OPT_OUT
 
@@ -57,7 +57,7 @@ def create_app(settings, *, out_dir: Path | str = "output", launch=_launch) -> S
         runs = sorted(store.runs(), key=lambda r: r.started_at, reverse=True)
         out = []
         for lane in LANES:
-            r = next((r for r in runs if r.industry == f"curiosity-{lane}"), None)
+            r = next((r for r in runs if lane_of(r.industry) == lane), None)
             if r:
                 out.append((lane, r))
         return out
@@ -225,8 +225,8 @@ def create_app(settings, *, out_dir: Path | str = "output", launch=_launch) -> S
     async def excel(request):
         from ..sheet import write_accounts_xlsx
 
-        path = write_accounts_xlsx([r for _, r in lane_runs()], store, out_dir / "curiosity-gtm.xlsx")
-        return FileResponse(path, filename="curiosity-gtm.xlsx")
+        path = write_accounts_xlsx([r for _, r in lane_runs()], store, out_dir / "gtm-system.xlsx")
+        return FileResponse(path, filename="gtm-system.xlsx")
 
     async def start_job(request):
         data = await request.json()

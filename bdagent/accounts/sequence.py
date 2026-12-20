@@ -17,16 +17,21 @@ from ..lanes import Lane
 from ..models import Business, Contact, Event, Evidence, Message
 from ..outreach_text import OPT_OUT
 from ..parallel import run_parallel
-from .draft import INSIDER, _prompt, unsupported_claims
+from ..lanes import load_client
+from .draft import _prompt, speaks_as_staff, unsupported_claims
 
 FOLLOWUP_STEPS = (("email", 3), ("linkedin_dm", 6), ("email", 10))
 MAX_FOLLOWUP_WORDS = 70
 MAX_DM_CHARS = 500
 YES = re.compile(r"^\s*(y|yes|true|1|✓|x)\s*$", re.I)
 
+def system_prompt(sender: str, name: str, short: str) -> str:
+    return SYSTEM.format(sender=sender, name=name, short=short)
+
+
 SYSTEM = f"""You write three short follow-ups from {{sender}}, a business-development associate writing as herself
-about Curiosity AI to one person who has not replied to her first email. Curiosity is always "Curiosity AI" or
-"they": never "we", "our" or "I work at Curiosity".
+about {{name}} to one person who has not replied to her first email. {{short}} is always "{{name}}" or
+"they": never "we", "our" or "I work at {{short}}".
 Rules:
 - Use ONLY the facts given. No other numbers, prices, customers, partners or dates.
 - bump: a day-3 email reply in the same thread, at most {MAX_FOLLOWUP_WORDS} words, adds one different fact from
@@ -45,8 +50,9 @@ class FollowUps(BaseModel):
 def _problems(f: FollowUps, facts, allowed) -> list[str]:
     text = f"{f.bump}\n{f.linkedin_dm}\n{f.final}"
     out = unsupported_claims(text, facts, allowed)
-    if INSIDER.search(text):
-        out.append("speaks as Curiosity staff")
+    short = load_client().short_name
+    if speaks_as_staff(text, short):
+        out.append(f"speaks as {short} staff")
     for name, body in (("bump", f.bump), ("final", f.final)):
         if len(body.split()) > MAX_FOLLOWUP_WORDS:
             out.append(f"{name} over {MAX_FOLLOWUP_WORDS} words")
@@ -64,7 +70,8 @@ def _with_opt_out(body: str) -> str:
 
 def draft_sequence(b: Business, facts: list[Evidence], c: Contact, first: Message, lane: Lane, allowed: list[str],
                    settings, llm, *, store=None) -> list[Message]:
-    system = SYSTEM.replace("{sender}", settings.sender_name)
+    org = load_client()
+    system = system_prompt(settings.sender_name, org.name, org.short_name)
     ok = [*allowed, b.name, c.name, c.title or "", settings.sender_name, *lane.angle.values()]
     prompt = _prompt(b, c, facts, lane, allowed, settings) + f"\n\nTheir first email was:\n{first.body}"
     f = llm.json(system, prompt, FollowUps)

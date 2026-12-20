@@ -1,4 +1,4 @@
-// Curiosity AI GTM console. Plain DOM building (textContent everywhere: page text never becomes HTML).
+// GTM System console. Plain DOM building (textContent everywhere: page text never becomes HTML).
 "use strict";
 
 const LANE_NAMES = { buyers: "Buyers", investors: "Investors", partners: "Partners" };
