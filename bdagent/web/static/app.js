@@ -121,9 +121,10 @@ async function showNewSearch(lane = "buyers") {
     h("legend", {}, label),
     h("div", { class: "chips" }, values.map((v) => h("label", { class: "chip" },
       h("input", { type: "radio", name, value: v, checked: String(v) === String(pick) }), labels[v] || String(v)))));
-  const cost = h("span", { class: "cost" }, "");
+  const cost = h("div", { class: "cost" }, "");
   const err = h("p", { class: "warn-text", role: "alert" });
-  const form = h("form", { class: "search-form", novalidate: true },
+  const summary = h("dl", {});
+  const form = h("form", { class: "search-form", novalidate: true }, h("div", { class: "f-fields" },
     radios("lane", Object.keys(LANE_NAMES), lane, "Looking for", LANE_NAMES),
     h("div", { class: "f-field" }, h("label", { for: "f-name" }, "Search name"),
       h("input", { class: "field", id: "f-name", name: "name", placeholder: `${LANE_NAMES[lane]}, ${o.region}, today` })),
@@ -141,9 +142,11 @@ async function showNewSearch(lane = "buyers") {
     radios("target", o.targets, 10, "How many accounts"),
     h("div", { class: "f-field" }, h("label", { for: "f-known" }, "Companies you already know (optional)"),
       h("textarea", { class: "field", id: "f-known", name: "known_companies", rows: 3, placeholder: "Lambda, lambda.ai\nCrusoe, crusoe.ai" }),
-      h("small", {}, "One per line: name, domain. They are checked like every other account.")),
-    h("div", { class: "f-run" }, h("button", { class: "btn primary", type: "submit" }, "Run search"), cost),
-    err);
+      h("small", {}, "One per line: name, domain. They are checked like every other account."))),
+    h("aside", { class: "f-aside", "aria-label": "This search" },
+      h("h2", {}, "This search"), summary, cost,
+      h("button", { class: "btn primary", type: "submit" }, "Run search"), err,
+      h("p", { class: "fine" }, "Nothing is spent until you click Run search. Drafts only: nothing is sent.")));
   const read = () => {
     const fd = new FormData(form);
     return { lane: fd.get("lane"), name: fd.get("name") || "", region: fd.get("region"),
@@ -151,12 +154,22 @@ async function showNewSearch(lane = "buyers") {
       other_account_types: fd.get("other_account_types") || "", other_signals: fd.get("other_signals") || "",
       extra_words: fd.get("extra_words") || "", target: Number(fd.get("target")), known_companies: fd.get("known_companies") || "" };
   };
+  const typedCount = (t) => t.split(/[,\n]/).map((x) => x.trim()).filter(Boolean).length;
+  const drawSummary = (f) => {
+    const rows = [["Looking for", LANE_NAMES[f.lane]], ["Where", f.region],
+      ["Account types", f.account_types.length + typedCount(f.other_account_types)],
+      ["Signals", f.signals.length + typedCount(f.other_signals)], ["People per account", f.roles.length],
+      ["Accounts", f.target], ["Known companies", typedCount(f.known_companies.replace(/,[^\n]*/g, ""))]];
+    summary.replaceChildren(...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))]));
+  };
   const estimate = async () => {
+    const f = read();
+    drawSummary(f);
     try {
-      const r = await api("/api/searches/estimate", { method: "POST", body: read() });
-      cost.textContent = `Uses about ${r.searches} web searches. Nothing is spent until you click Run search.`;
+      const r = await api("/api/searches/estimate", { method: "POST", body: f });
+      cost.replaceChildren(h("b", {}, `~${r.searches}`), "web searches this will use");
       err.textContent = "";
-    } catch (e) { cost.textContent = ""; err.textContent = e.message; }
+    } catch (e) { cost.replaceChildren(); err.textContent = e.message; }
   };
   let typing;
   form.addEventListener("input", (ev) => {
@@ -217,7 +230,10 @@ async function showSearch(runId, accountId) {
   let s = await api(`/api/searches/${runId}`);
   const [rows, review] = await Promise.all([api(`/api/runs/${runId}/accounts`), api(`/api/runs/${runId}/review`)]);
   const lane = s.lane;
-  const counts = h("p", {}, `${s.ranked} ranked of ${s.found} found, ${s.checked} passed every check`);
+  const statsOf = (x) => [h("div", {}, h("b", {}, x.found), h("span", {}, "found")),
+    h("div", {}, h("b", {}, x.checked), h("span", {}, "passed checks")),
+    h("div", {}, h("b", {}, x.ranked), h("span", {}, "ranked"))];
+  const counts = h("div", { class: "stats" }, statsOf(s));
   const strip = h("div", {}, progressStrip(s));
   const status = h("div", {});
   const drawStatus = () => {
@@ -265,7 +281,7 @@ async function showSearch(runId, accountId) {
       const changed = next.ranked !== s.ranked || next.state !== s.state || next.drafted !== s.drafted;
       s = next;
       strip.replaceChildren(progressStrip(s));
-      counts.textContent = `${s.ranked} ranked of ${s.found} found, ${s.checked} passed every check`;
+      counts.replaceChildren(...statsOf(s));
       if (changed) { await loadSearches(); showSearch(runId, accountId); return; }
       showSearch.timer = setTimeout(poll, 3000);
     };
@@ -289,19 +305,22 @@ async function renderAccount(box, id, runId) {
     } }, pending.length === 0 ? "No unsent steps" : approved ? "Remove approval" : "Approve sequence");
 
   const parts = Object.entries(a.breakdown || {});
-  const total = parts.reduce((s, [, v]) => s + v, 0) || 1;
 
+  const LABEL = { demand: "Demand", fit: "Fit", timing: "Timing", contact: "Contact", reach: "Reach" };
   box.replaceChildren(
     h("div", { class: "d-head" },
+      h("div", { class: "d-rank", "aria-label": `Rank ${a.rank}` }, a.rank),
       h("div", {},
-        h("h1", {}, `${a.rank}. ${a.name}`),
-        h("div", { class: "d-sub" }, [a.type, a.priority && `${a.priority} priority`, `score ${a.score}`]
+        h("h1", {}, a.name),
+        h("div", { class: "d-sub" }, [a.type && nice(a.type), a.priority && `${a.priority} priority`]
           .filter(Boolean).join(", "), a.website ? [". ", link(a.website, a.website.replace(/^https?:\/\//, ""))] : null)),
       h("div", { class: "d-actions" }, approveBtn)),
-    parts.length ? h("div", {},
-      h("div", { class: "score", "aria-hidden": "true" },
-        parts.map(([, v]) => h("span", { style: `flex:${Math.max(v / total, 0.02)}` }))),
-      h("div", { class: "score-legend" }, parts.map(([k, v]) => h("span", {}, `${k} `, h("b", {}, v.toFixed(2)))))) : "",
+    parts.length ? h("div", { class: "rack", style: `--bays:${parts.length}`, role: "img",
+      "aria-label": `Score ${a.score}: ` + parts.map(([k, v]) => `${k} ${v.toFixed(2)}`).join(", ") },
+      parts.map(([k, v]) => h("div", { class: `bay${v < 0.5 ? " weak" : ""}` },
+        h("div", { class: "bay-slot" }, h("div", { class: "bay-fill", style: `height:${Math.round(v * 100)}%` })),
+        h("div", { class: "bay-label" }, h("b", {}, v.toFixed(2)), LABEL[k] || nice(k)))),
+      h("div", { class: "rack-total" }, h("b", {}, a.score.toFixed(2)), h("span", {}, "score"))) : "",
     h("section", {}, h("h2", {}, "Why now"), signalsBlock(a)),
     h("section", {}, h("h2", {}, "People and their sequence"), peopleBlock(a)),
     a.events.some((e) => e.type.endsWith("dropped")) ? h("section", {}, h("h2", {}, "Dropped by the claims check"),
@@ -315,7 +334,7 @@ function signalsBlock(a) {
   const ev = a.evidence.filter((e) => e.field.startsWith("signal:") && e.verified);
   if (!ev.length) return h("p", { class: "note" }, "No checked signal: this is a seed account. Check it by hand.");
   return ev.slice(0, 6).map((e) => h("div", { class: "signal" },
-    h("div", { class: "signal-line" }, `${e.field.slice(7).replace(/_/g, " ")}: ${e.value}`),
+    h("div", { class: "signal-line" }, h("span", { class: "signal-kind" }, SIGNAL_NAMES[e.field.slice(7)] || nice(e.field.slice(7))), e.value),
     e.quote ? h("blockquote", {}, e.quote) : null,
     h("div", { class: "source" }, e.date ? `${e.date}, ` : "date not found, ", link(e.source_url))));
 }

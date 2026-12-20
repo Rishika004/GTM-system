@@ -8,20 +8,36 @@
 </head>
 <body>
 <div class="signin" id="signin" hidden>
+  <aside class="signin-side">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="brand-name">GTM System</span></div>
+    <p class="signin-claim">Accounts with a reason to talk now.</p>
+    <ol class="signin-steps">
+      <li><span><b>Find</b> companies in the news: funding, compute deals, GPU hiring</span></li>
+      <li><span><b>Read</b> their own pages and the stories about them</span></li>
+      <li><span><b>Find people</b> who decide, build and pay</span></li>
+      <li><span><b>Check</b> every fact against the quote on its page</span></li>
+      <li><span><b>Rank</b> by demand, fit, timing, contact and reach</span></li>
+      <li><span><b>Draft</b> a first email and LinkedIn note per person</span></li>
+      <li><span><b>Follow up</b> on day 3, 6 and 10, and stop when they reply</span></li>
+    </ol>
+    <p class="signin-foot">Drafts only. Nothing is sent to a real person from this app.</p>
+  </aside>
+  <div class="signin-main">
   <form class="signin-card" id="signin-form">
-    <span class="brand-name">GTM System</span>
-    <p class="signin-sub">Find accounts with a reason to talk now, the people to reach, and a checked first message.</p>
+    <h1>Sign in</h1>
+    <p class="signin-sub">Enter the password set as UI_PASSWORD in your .env file.</p>
     <label for="password">Password</label>
     <input class="field" id="password" type="password" autocomplete="current-password" required>
     <p class="warn-text" id="signin-error" role="alert"></p>
     <button class="btn primary" type="submit">Sign in</button>
   </form>
+  </div>
 </div>
 <div class="shell" id="shell" hidden>
   <nav class="rail" aria-label="Sections">
     <div class="brand">
-      <span class="brand-name">GTM System</span>
-      <span class="brand-sub">Accounts, outreach, replies</span>
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span><span class="brand-name">GTM System</span><span class="brand-sub">Accounts, outreach, replies</span></span>
     </div>
     <a class="new-search" href="#/new" data-nav="new">New search</a>
     <div class="rail-group">

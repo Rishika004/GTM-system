@@ -81,7 +81,10 @@ def create_app(settings, *, out_dir: Path | str = "output", launch=_launch) -> S
         runs = sorted(store.runs(), key=lambda r: r.started_at, reverse=True)
         out = []
         for lane in LANES:
-            r = next((r for r in runs if lane_of(r.industry) == lane), None)
+            mine = [r for r in runs if lane_of(r.industry) == lane]
+            # the newest search with ranked accounts; a newer one that stopped early does not hide it
+            r = next((r for r in mine if any(b.rank is not None for b in store.businesses(r.id))),
+                     mine[0] if mine else None)
             if r:
                 out.append((lane, r))
         return out

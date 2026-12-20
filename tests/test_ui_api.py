@@ -199,3 +199,10 @@ def test_a_search_can_use_only_typed_types_and_signals(env):
     assert client.post("/api/searches", json=form).status_code == 200
     saved = json.loads(open(jobs[-1][2], encoding="utf-8").read())
     assert saved["other_signals"] == "launched an AI agent product"
+
+
+def test_funnel_skips_a_newer_search_with_no_results(env):
+    client, st, run, _, _ = env
+    st.create_run("gtm-buyers", "India")  # newer, stopped before ranking anything
+    rows = client.get("/api/funnel").json()["rows"]
+    assert [r[0] for r in rows] == ["buyers"] and rows[0][1] == "2"
