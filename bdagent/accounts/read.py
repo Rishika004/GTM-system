@@ -97,13 +97,15 @@ def read_account(b: Business, lane: Lane, store, client, llm, *, offline: bool =
 
 def _hiring(b: Business, lane: Lane, store, client, settings, *, offline, run_id, max_credits=None,
             max_calls=None) -> list[Evidence]:
-    """Buyers lane: GPU/infra job posts, from TheirStack when there is a key, else a Serper job-board search."""
-    titles = lane.signal_queries.get("gpu_hiring")
+    """The lane's hiring signal: job posts for its titles, from TheirStack when there is a key, else a Serper
+    job-board search."""
+    kind = lane.hiring_signal
+    titles = lane.signal_queries.get(kind) if kind else None
     dom = domain_of(b.website)
     if not titles or not dom or settings is None:
         return []
     ev = job_signals(dom, titles, settings.theirstack_api_key, client, store, offline=offline, run_id=run_id,
-                     max_credits=max_credits)
+                     max_credits=max_credits, kind=kind)
     if ev or settings.theirstack_api_key:
         return ev
     q = f'"{b.name}" ({" OR ".join(chr(34) + t + chr(34) for t in titles)}) (site:greenhouse.io OR site:lever.co OR site:ashbyhq.com)'
@@ -116,7 +118,7 @@ def _hiring(b: Business, lane: Lane, store, client, settings, *, offline, run_id
             continue
         if store.page(h["link"]) is None:
             store.cache_page(h["link"], text)  # the search result is the page we checked the quote against
-        out.append(Evidence(field="signal:gpu_hiring", value=h["title"], source_url=h["link"], quote=h["snippet"]))
+        out.append(Evidence(field=f"signal:{kind}", value=h["title"], source_url=h["link"], quote=h["snippet"]))
     return out
 
 

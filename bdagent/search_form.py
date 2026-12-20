@@ -111,6 +111,7 @@ def build_lane(form: SearchForm) -> Lane:
         components[key] = comp
     data = base.model_dump()
     data.update(region=form.region, gl=REGIONS[form.region], fit_tiers=fit, names_hint=hint,
+                hiring_signal=base.hiring_signal if base.hiring_signal in queries else None,
                 signal_queries=queries, roles={r: base.roles[r] for r in roles},
                 angle={r: base.angle[r] for r in roles if r in base.angle},
                 lane_words=[*base.lane_words, *([extra] if extra else [])],

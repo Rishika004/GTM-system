@@ -34,6 +34,11 @@ def test_form_narrows_the_profile():
     assert lane.name == "buyers" and lane.region == "United States" and lane.gl == "us"
 
 
+def test_the_hiring_signal_goes_when_it_is_unticked():
+    assert build_lane(form(signals=["funding", "gpu_hiring"])).hiring_signal == "gpu_hiring"
+    assert build_lane(form(signals=["funding"])).hiring_signal is None
+
+
 def test_india_sets_the_search_country():
     lane = build_lane(form(region="India"))
     assert lane.region == "India" and lane.gl == "in"

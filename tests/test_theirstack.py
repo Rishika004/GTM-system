@@ -7,7 +7,8 @@ from bdagent.verify import quote_supported
 
 
 def test_job_posting_becomes_a_quote_checkable_signal(store, fake_client_theirstack):
-    ev = job_signals("together.ai", ["GPU Infrastructure Engineer"], "k", fake_client_theirstack, store)
+    ev = job_signals("together.ai", ["GPU Infrastructure Engineer"], "k", fake_client_theirstack, store,
+                     kind="gpu_hiring")
     assert ev[0].field == "signal:gpu_hiring" and ev[0].date == "2026-11-20"
     assert ev[0].value == "Senior GPU Infrastructure Engineer"
     assert ev[0].quote in store.page(ev[0].source_url)
@@ -50,3 +51,9 @@ def test_offline_uses_the_cache_and_never_calls(store, fake_client_theirstack):
     first = job_signals("x.ai", ["HPC"], "k", fake_client_theirstack, store)
     again = job_signals("x.ai", ["HPC"], None, fake_client_theirstack, store, offline=True)
     assert [e.value for e in again] == [e.value for e in first] and fake_client_theirstack.calls == 1
+
+
+def test_job_signals_use_the_kind_they_are_given(store, fake_client_theirstack):
+    ev = job_signals("together.ai", ["GPU Infrastructure Engineer"], "k", fake_client_theirstack, store,
+                     kind="engineering_hiring")
+    assert ev and all(e.field == "signal:engineering_hiring" for e in ev)

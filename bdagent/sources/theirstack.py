@@ -1,4 +1,4 @@
-"""TheirStack job search: a company's recent GPU and infrastructure job posts, as checkable hiring signals."""
+"""TheirStack job search: a company's recent job posts for the lane's titles, as checkable hiring signals."""
 from __future__ import annotations
 
 import json
@@ -28,7 +28,8 @@ def _quote(description: str, titles: list[str], job_title: str) -> str:
 
 
 def job_signals(domain: str, titles: list[str], api_key: str | None, client, store, *, since_days: int = 365,
-                offline: bool = False, run_id: str | None = None, max_credits: int | None = None) -> list[Evidence]:
+                offline: bool = False, run_id: str | None = None, max_credits: int | None = None,
+                kind: str = "hiring") -> list[Evidence]:
     """Jobs posted by `domain` whose title matches `titles`. [] without a key: the caller searches job boards."""
     key = f"theirstack:{domain}:{since_days}:{'|'.join(titles)}"
     hit = store.page(key)
@@ -59,6 +60,6 @@ def job_signals(domain: str, titles: list[str], api_key: str | None, client, sto
         if not url or not title or not text:
             continue
         store.cache_page(url, f"{title}. {text}")
-        out.append(Evidence(field="signal:gpu_hiring", value=title, source_url=url,
+        out.append(Evidence(field=f"signal:{kind}", value=title, source_url=url,
                             quote=_quote(text, titles, title), date=j.get("date_posted")))
     return out

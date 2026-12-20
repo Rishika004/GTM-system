@@ -43,3 +43,26 @@ def test_no_client_name_in_the_product_surface():
         text = (ROOT / path).read_text(encoding="utf-8")
         assert "curiosity" not in text.lower(), path
     assert "GTM System" in (ROOT / "bdagent/web/static/index.html").read_text(encoding="utf-8")
+
+
+INDUSTRY = ("gpu", "compute", "neocloud", "blackwell", "nvidia", "datacenter", "data center")
+
+
+def test_the_product_names_no_industry_only_the_profiles_do():
+    """GTM System works for any company: industry words live in profiles/, seeds/ and tests, nowhere else."""
+    import re
+
+    files = [*(ROOT / "bdagent/web/static").glob("*"), ROOT / ".env.example", ROOT / "bdagent/doctor.py",
+             ROOT / "bdagent/accounts/read.py", ROOT / "bdagent/accounts/discover.py",
+             ROOT / "bdagent/sources/theirstack.py", ROOT / "bdagent/search_form.py", ROOT / "bdagent/web/app.py"]
+    for f in files:
+        text = f.read_text(encoding="utf-8").lower()
+        hits = [w for w in INDUSTRY if re.search(rf"\b{w}", text)]
+        assert not hits, f"{f.name}: {hits}"
+
+
+def test_the_hiring_signal_is_named_by_the_profile():
+    from bdagent.lanes import load_lane
+
+    assert load_lane("buyers").hiring_signal == "gpu_hiring"
+    assert load_lane("investors").hiring_signal is None

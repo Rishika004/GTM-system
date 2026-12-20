@@ -18,7 +18,6 @@ NAME_SUFFIXES = {"inc", "ltd", "limited", "llc", "corp", "corporation", "co", "c
 NOT_A_COMPANY_SITE = {"linkedin", "wikipedia", "crunchbase", "bloomberg", "reuters", "techcrunch", "forbes",
                       "youtube", "twitter", "x", "facebook", "pitchbook", "glassdoor", "indeed", "medium"}
 SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu"}
-NEWS_KINDS_SKIPPED = {"gpu_hiring"}  # job titles, searched per account when it is read (Task 5), not news
 
 
 class NamedCompanies(BaseModel):
@@ -150,7 +149,7 @@ def discover_accounts(run, lane: Lane, store, settings, client, *, seeds: list[t
         account(name, registrable(dom) or dom, seed=True)
 
     for kind, queries in lane.signal_queries.items():
-        if kind in NEWS_KINDS_SKIPPED:
+        if kind == lane.hiring_signal:  # job titles, searched per account when it is read, not news
             continue
         for q in queries:
             hits = [h for h in cached_serper(q, settings.serper_api_key, client, store, offline=offline,

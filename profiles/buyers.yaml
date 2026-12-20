@@ -39,6 +39,7 @@ components:
   contact: {kind: contact}
   reach: {kind: reach}
 weights: {demand: 0.30, fit: 0.25, timing: 0.20, contact: 0.15, reach: 0.10}
+hiring_signal: gpu_hiring  # these queries are job titles, looked up in each account's job posts
 names_hint: "companies that buy or run GPU compute (neoclouds, AI labs, inference companies). Leave out their investors, banks, lenders and chip makers."
 angle:
   economic: "dedicated capacity on a 3-5 year term under one contract and one SLA, from Q1 2027"

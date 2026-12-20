@@ -1,6 +1,6 @@
 # Rebuilding the buyers lane in Clay
 
-This guide rebuilds the bdagent buyers lane as one Clay table, so the same workflow exists in both a code
+This guide rebuilds the bdagent buyers lane (whatever `profiles/buyers.yaml` says it is) as one Clay table, so the same workflow exists in both a code
 pipeline and the GTM tool most teams use. Doing it once by hand takes about two hours on a free trial.
 Clay sometimes renames its menus; if a name below differs, search for it in the "Add enrichment" panel.
 
@@ -37,8 +37,8 @@ Add a **Formula** column `is_us`, true when the location is in the United States
 Add an **AI web research (Claygent)** column with this prompt, and set its output fields to
 `signal`, `date`, `source_url` and `quote`:
 
-> Find the most recent news (last 12 months) that shows {{name}} ({{domain}}) needs more GPU compute:
-> a funding round, a compute or cloud deal, GPU hiring, a product launch, or fleet growth. Return the
+> Find the most recent news (last 12 months) that shows {{name}} ({{domain}}) needs {{what you sell}}:
+> {{the signals in profiles/buyers.yaml, for example a funding round, a deal, a launch or hiring}}. Return the
 > signal in under 12 words, its date (YYYY-MM-DD), the URL of the page, and one exact sentence copied
 > from that page. If there is none, return "none".
 

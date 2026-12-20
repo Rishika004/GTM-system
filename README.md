@@ -1,8 +1,9 @@
 # GTM System: account mode
 
-An account-based GTM agent for an enterprise seller. It finds, checks and ranks buyers, investors and
-partners, finds two or three people per account, and writes a brief plus outreach drafts for a person to
-approve. The company it works for (the client) is set in one file, `profiles/client.yaml`: its name and
+An account-based GTM agent for any company that sells to other companies. It finds, checks and ranks
+buyers, investors and partners that have a recent reason to talk, finds two or three people per account,
+and writes a brief plus outreach drafts for a person to approve. Nothing in the code is tied to one
+industry: who to look for, which signals count and how accounts are scored all live in profile files. The company it works for (the client) is set in one file, `profiles/client.yaml`: its name and
 the only facts a message may say about it, copied from its own website. Change that file and the lane
 profiles to run it for another company.
 
@@ -13,14 +14,19 @@ GitHub at https://github.com/Rishika004/Human-archive-AssignmentBD.
 
 ### The three lanes
 
-| Lane | Who | Searched from | Scored on |
+Every lane is a profile, `profiles/<lane>.yaml`: the account types, the signals and their searches, the
+roles to reach, the score weights and what each role hears. The profiles in this repo are a worked
+example, set up for one client that sells GPU cloud capacity:
+
+| Lane | Who (in the example) | Searched from | Scored on |
 |---|---|---|---|
 | buyers | U.S. neoclouds, AI labs, inference companies | United States | demand signals .30, fit .25, timing .20, contact .15, reach .10 |
 | investors | infrastructure funds, private-credit lenders | United States | deal history .35, fund .25, India exposure .15, contact .15, reach .10 |
 | partners | Indian data-centre operators and power providers | India | capacity .35, readiness .25, location .15, contact .15, reach .10 |
 
-Everything lane-specific (search queries, account types, roles, weights, the angle per role) is in
-`profiles/<lane>.yaml`. What a draft may say about the client is in `profiles/client.yaml`, copied from
+To use it for another company, rewrite these three profiles and `profiles/client.yaml`; a signal whose
+queries are job titles is marked `hiring_signal` and is looked up in each account's job posts instead of
+the news. You can also narrow or extend a lane per search from the web app's New search form. What a draft may say about the client is in `profiles/client.yaml`, copied from
 its site: nothing else about the client can be claimed.
 
 ### Setup
@@ -33,7 +39,7 @@ copy .env.example .env
 ```
 
 Put keys in `.env` only (it is git-ignored). Needed: `SERPER_API_KEY` (https://serper.dev) and one of
-`GEMINI_API_KEY` / `ANTHROPIC_API_KEY`. Optional: `THEIRSTACK_API_KEY` (GPU hiring signals from job
+`GEMINI_API_KEY` / `ANTHROPIC_API_KEY`. Optional: `THEIRSTACK_API_KEY` (hiring signals from job
 posts; without it job boards are searched through Serper), `HUNTER_API_KEY`, and a Google service account
 for the sheet. Set `SENDER_NAME` to your own name: drafts are written from you, with the client in the
 third person. Check the setup with `bdagent doctor`.
@@ -60,8 +66,8 @@ bdagent ui          # set UI_PASSWORD in .env first; then open http://127.0.0.1:
 ```
 
 - **New search**: say who you are looking for (buyers, investors or partners), where (United States or
-  India), which account types, which signals (funding, compute deals, GPU hiring...), extra words, which
-  people to reach, how many accounts, and any companies you already know. It shows about how many web
+  India), which account types and signals (tick the profile's, or type your own), extra words, which people
+  to reach, how many accounts, and any companies you already know. It shows about how many web
   searches the search will use; nothing is spent until you click Run search. The search's page then shows
   each step (find, read, people, check, rank, draft, follow-ups) and fills in as they finish; a stopped
   search shows why, with a Continue button. The same search from the command line:
@@ -81,12 +87,13 @@ sending stays on the command line behind typed confirmation.
 
 ### What happens to each account
 
-1. **Find**: the seed list plus recent news for the lane's signals (funding, compute deals, launches,
-   GPU fleets; fund closes and GPU-backed financing; MW capacity, power, sites). An LLM names the
-   companies in the news; each one's site is found by search.
+1. **Find**: the seed list plus recent news for the lane's signals (for example funding rounds, deals,
+   launches, expansion, fund closes). An LLM names the companies in the news; each one's site is found
+   by search.
 2. **Read**: the home page, up to three useful pages (about, news, careers) and the articles the signals
-   came from. Every fact needs a page and an exact quote. Buyers also get GPU hiring signals.
-3. **People**: one LinkedIn search per role (for buyers: CEO/founder, CTO/infrastructure, CFO). One
+   came from. Every fact needs a page and an exact quote. A lane with a `hiring_signal` also gets matching
+   job posts.
+3. **People**: one LinkedIn search per role (for example CEO/founder, CTO, CFO). One
    person per role, up to three. The economic buyer is the primary contact.
 4. **Check**: each quote must be on its page; an article must name this company in full (Lambda Labs is
    not AWS Lambda); a signal with no second source counts half and is labelled "(1 source)"; signals

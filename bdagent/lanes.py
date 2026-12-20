@@ -34,6 +34,8 @@ class Lane(BaseModel):
     weights: dict[str, float]
     angle: dict[str, str]  # role key -> what that person hears
     names_hint: str = "the companies the stories are about."  # which companies in a news story are accounts
+    # a signal whose queries are job titles: searched per account in its job posts, not in the news
+    hiring_signal: str | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> "Lane":
@@ -43,6 +45,8 @@ class Lane(BaseModel):
             raise ValueError(f"weights must sum to 1.0, not {sum(self.weights.values())}")
         if not self.roles:
             raise ValueError("at least one role is needed")
+        if self.hiring_signal and self.hiring_signal not in self.signal_queries:
+            raise ValueError(f"hiring_signal {self.hiring_signal!r} is not one of the signal_queries")
         return self
 
     @property

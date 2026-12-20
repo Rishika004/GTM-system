@@ -8,9 +8,11 @@ const KIND = { interested: "Interested", question: "Question", referral: "Referr
 const STAGES = [["discover", "Find"], ["read", "Read"], ["people", "People"], ["check", "Check"],
   ["rank", "Rank"], ["draft", "Draft"], ["sequence", "Follow-ups"]];
 const ROLE_NAMES = { economic: "Decision-maker", technical: "Technical lead", finance: "Finance" };
-const SIGNAL_NAMES = { funding: "Funding round", compute_deal: "Compute deal", gpu_hiring: "GPU hiring",
-  launch: "Model launch", fleet: "GPU fleet growth" };
-const nice = (s) => s.replace(/_/g, " ").replace(/\bai\b/gi, "AI").replace(/^./, (c) => c.toUpperCase());
+const SIGNAL_NAMES = { funding: "Funding round" };  // others are named from their profile key
+// profile keys to words; short acronyms (ai, hr, crm, saas...) in capitals
+const ACRONYMS = /\b(ai|ml|api|crm|erp|hr|it|saas|b2b|ipo|[a-z]pu|vp|ceo|cto|cfo|coo)\b/gi;
+const nice = (s) => s.replace(/_/g, " ").replace(ACRONYMS, (m) => (m.toLowerCase() === "saas" ? "SaaS" : m.toUpperCase()))
+  .replace(/^./, (c) => c.toUpperCase());
 const state = { searches: [], starting: [], person: {} };
 
 function h(tag, attrs, ...kids) {
@@ -192,7 +194,7 @@ async function showNewSearch(lane = "buyers") {
     } catch (e) { err.textContent = e.message; btn.disabled = false; }
   });
   view().replaceChildren(h("div", { class: "page" }, h("h1", {}, "New search"),
-    h("p", { class: "lede" }, "Say who you are looking for. The system finds companies with a recent reason to talk (funding, compute deals, GPU hiring), checks every fact against its source, finds the people to reach, ranks the accounts and drafts the outreach. Nothing is sent."),
+    h("p", { class: "lede" }, "Say who you are looking for. The system finds companies with a recent reason to talk (a funding round, a launch, a deal, hiring), checks every fact against its source, finds the people to reach, ranks the accounts and drafts the outreach. Nothing is sent."),
     form));
   estimate();
 }
